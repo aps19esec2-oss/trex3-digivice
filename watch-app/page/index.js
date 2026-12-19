@@ -24,7 +24,7 @@ import {
   getWinRatio,
   canJogress,
 } from '../utils/engine'
-import { getSpecies, STAGE, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
+import { getSpecies, STAGE, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../utils/species'
 
 const ACTIONS = [
   { id: 'status', label: '狀態', icon: 'icons/icon_status.png', x: 102, y: 92 },
@@ -381,14 +381,19 @@ Page({
       if (events && events.length > 0) {
         saveState(st)
         const ev = events[events.length - 1]
-        if (ev.type === 'evolve') {
+        if (ev.type === 'hatch' || ev.type === 'evolve') {
           vibe('notify')
-          this.showToast(`★ 進化！${getSpecies(ev.to).nameZh}`, 6)
+          const spName = getSpecies(ev.speciesId).nameZh
+          this.showToast(ev.type === 'hatch' ? `🥚 孵化！${spName}` : `★ 進化！${spName}`, 6)
         } else if (ev.type === 'death') {
           vibe('strong')
           this.showToast('已壽終 · 點擊重生', 6)
-        } else if (ev.type === 'step_dp') {
-          this.showToast(`步數獎勵 DP +${ev.gained}`, 4)
+        } else if (ev.type === 'injured') {
+          vibe('strong')
+          this.showToast(`⚠️ ${ev.reason || '受傷了！請醫治'}`, 5)
+        } else if (ev.type === 'mistake') {
+          vibe('strong')
+          this.showToast(`⚠️ 失誤：${ev.reason}`, 5)
         }
       }
     }
@@ -523,7 +528,7 @@ Page({
     } else if (pet.isFrozen) {
       this.state.widgets.stageBottom.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 壽命與狀態暫停')
     } else if (pet.stage === STAGE.EGG) {
-      const remSec = Math.max(0, Math.ceil((pet.evoDurationMs - pet.evoProgressMs) / 1000))
+      const remSec = Math.max(0, Math.ceil(((STAGE_EVO_MS[STAGE.EGG] || 8000) - (pet.stageElapsedMs || 0)) / 1000))
       this.state.widgets.stageBottom.setProperty(prop.TEXT, `Ver.${pet.version} 數碼蛋孵化倒數 ${remSec}s`)
     } else {
       const wr = getWinRatio(pet)

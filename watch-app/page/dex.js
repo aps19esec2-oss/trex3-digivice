@@ -313,7 +313,8 @@ Page({
   applyBg() {
     const st = getAppState()
     const bgId = BG_ORDER[this.state.bgIdx]
-    if (!st.unlockedBgs.includes(bgId)) {
+    const unlockedBgs = (st.meta && st.meta.unlockedBgs) || ['grasslands', 'desert', 'office']
+    if (!unlockedBgs.includes(bgId)) {
       vibe('strong')
       return
     }
@@ -325,18 +326,20 @@ Page({
 
   render() {
     const st = getAppState()
+    const discovered = (st.meta && st.meta.discovered) || []
+    const unlockedBgs = (st.meta && st.meta.unlockedBgs) || ['grasslands', 'desert', 'office']
     const t = this.state.tab
 
     const tabColor = (k) => (t === k ? 0x0284c7 : 0x1e293b)
     this.state.widgets.tabDex.setProperty(prop.MORE, {
       x: 78, y: 38, w: 104, h: 40, radius: 12,
       normal_color: tabColor('dex'), press_color: 0x38bdf8, color: 0xffffff, text_size: 18,
-      text: `圖鑑 ${st.discovered.length}/35`,
+      text: `圖鑑 ${discovered.length}/35`,
     })
     this.state.widgets.tabBg.setProperty(prop.MORE, {
       x: 188, y: 38, w: 104, h: 40, radius: 12,
       normal_color: tabColor('bg'), press_color: 0x38bdf8, color: 0xffffff, text_size: 18,
-      text: `背景 ${st.unlockedBgs.length}/7`,
+      text: `背景 ${unlockedBgs.length}/7`,
     })
     this.state.widgets.tabSet.setProperty(prop.MORE, {
       x: 298, y: 38, w: 104, h: 40, radius: 12,
@@ -363,8 +366,8 @@ Page({
     if (isDex) {
       const id = DEX_SPECIES[this.state.dexIdx]
       const sp = getSpecies(id)
-      const unlocked = st.discovered.includes(id)
-      const verTag = sp.version === 0 ? 'V1+V2 合體' : `Ver.${sp.version}`
+      const unlocked = discovered.includes(id)
+      const verTag = sp.ver === 0 ? 'V1+V2 合體' : `Ver.${sp.ver}`
       this.state.widgets.header.setProperty(
         prop.TEXT,
         `#${this.state.dexIdx + 1}/35 · ${verTag} · ${STAGE_NAMES[sp.stage]}`
@@ -381,7 +384,7 @@ Page({
           prop.TEXT,
           `${sp.nameZh} [${ATTR_NAMES[sp.attr] || '無'}]\n` +
           `基礎戰力 ${sp.basePower} · 上限DP ${sp.maxDp} · 體重 ${sp.minWeight}G\n` +
-          `睡眠 ${sp.sleepHour}:00 - ${sp.wakeHour}:00`
+          `睡眠 ${sp.bedHour || 21}:00 - 07:00`
         )
       } else {
         this.state.widgets.infoText.setProperty(
@@ -392,7 +395,7 @@ Page({
     } else if (isBg) {
       const bgId = BG_ORDER[this.state.bgIdx]
       const bg = BACKGROUNDS[bgId]
-      const unlocked = st.unlockedBgs.includes(bgId)
+      const unlocked = unlockedBgs.includes(bgId)
       const active = st.settings.selectedBg === bgId
       this.state.widgets.header.setProperty(
         prop.TEXT,

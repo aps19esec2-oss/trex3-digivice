@@ -21,7 +21,7 @@ import {
   getEffectivePower,
   canJogress,
 } from '../utils/engine'
-import { getSpecies, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
+import { getSpecies, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../utils/species'
 
 function heartsStr(val, max = 4) {
   let out = ''
@@ -171,8 +171,14 @@ Page({
     })
 
     if (p === 0) {
-      const remHrs = Math.max(0, (pet.evoDurationMs - pet.evoProgressMs) / 3600000)
-      const evoTxt = pet.evoDurationMs > 0 ? `進化餘 ${remHrs.toFixed(1)}h` : '最終形態'
+      const evoMs = STAGE_EVO_MS[sp.stage] || 0
+      const remMs = Math.max(0, evoMs - (pet.stageElapsedMs || 0))
+      const evoTxt =
+        evoMs > 0
+          ? remMs < 3600000
+            ? `進化餘 ${Math.ceil(remMs / 60000)}分`
+            : `進化餘 ${(remMs / 3600000).toFixed(1)}h`
+          : '最終形態'
       this.state.widgets.body.setProperty(
         prop.TEXT,
         `${STAGE_NAMES[sp.stage]} · ${ATTR_NAMES[sp.attr] || '無'}\n` +
@@ -187,7 +193,7 @@ Page({
         `飽足 ${heartsStr(pet.hunger)} (${pet.hunger}/4)\n` +
         `筋力 ${heartsStr(pet.strength)} (${pet.strength}/4)\n` +
         `努力 ${heartsStr(eff)} (訓練 ${pet.trainCount}次)\n` +
-        `過食 ${pet.overfeeds} · 蛋白過量 ${pet.proteinOverdose}/7`
+        `過食 ${pet.overfeedCount || 0} · 蛋白過量 ${pet.proteinOverdose || 0}/7`
       )
     } else if (p === 2) {
       const wr = getWinRatio(pet)
@@ -196,7 +202,7 @@ Page({
         `本階對戰 ${pet.stageBattles}場 (${pet.stageWins}勝)\n` +
         `本階勝率 ${wr}% · 總勝 ${pet.totalWins}場\n` +
         `失誤 M:${pet.careMistakes} · 睡擾 Z:${pet.sleepDisturbances}\n` +
-        `睡眠 ${sp.sleepHour}:00 - ${sp.wakeHour}:00`
+        `睡眠 ${sp.bedHour || 21}:00 - 07:00`
       )
     } else {
       const bk = st.backup
@@ -216,8 +222,10 @@ Page({
     }
   },
 
-  // ===== MODE 2: FEED (MEAT & PROTEIN) =====
+  // ===== MODE 2: FEED (MEAT & PROTEIN WITH UP/DOWN CURSOR + SELECT) =====
   buildFeed() {
+    this.state.cursor = 0
+
     createWidget(widget.TEXT, {
       x: 90,
       y: 44,
@@ -254,7 +262,11 @@ Page({
       color: 0xffffff,
       text_size: 22,
       text: '🍖 肉塊 (+飽足/+1G/可過食)',
-      click_func: () => this.doFeed('meat'),
+      click_func: () => {
+        this.state.cursor = 0
+        this.updateFeedCursor()
+        this.doFeed('meat')
+      },
     })
 
     this.state.widgets.protBtn = createWidget(widget.BUTTON, {
@@ -268,7 +280,22 @@ Page({
       color: 0xffffff,
       text_size: 22,
       text: '💊 蛋白質 (+筋力/+2DP/+2G)',
-      click_func: () => this.doFeed('protein'),
+      click_func: () => {
+        this.state.cursor = 1
+        this.updateFeedCursor()
+        this.doFeed('protein')
+      },
+    })
+
+    // Visible selection highlight ring for UP/DOWN navigation
+    this.state.widgets.feedRing = createWidget(widget.STROKE_RECT, {
+      x: 74,
+      y: 164,
+      w: 332,
+      h: 72,
+      radius: 20,
+      line_width: 4,
+      color: 0x00e5ff,
     })
 
     this.state.widgets.feedToast = createWidget(widget.TEXT, {
@@ -281,7 +308,7 @@ Page({
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.WRAP,
-      text: 'UP=肉塊 · DOWN=蛋白質',
+      text: 'UP/DOWN 選擇 · SELECT 餵食',
     })
 
     createWidget(widget.BUTTON, {
@@ -300,12 +327,14 @@ Page({
 
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
-      if (key === KEY_UP) {
-        this.doFeed('meat')
+      if (key === KEY_UP || key === KEY_DOWN) {
+        this.state.cursor = this.state.cursor === 0 ? 1 : 0
+        vibe('light')
+        this.updateFeedCursor()
         return true
       }
-      if (key === KEY_DOWN || key === KEY_SELECT) {
-        this.doFeed('protein')
+      if (key === KEY_SELECT) {
+        this.doFeed(this.state.cursor === 0 ? 'meat' : 'protein')
         return true
       }
       return false
@@ -314,7 +343,21 @@ Page({
       onKey({ callback: this.state.keyHandler })
     } catch (_e) {}
 
+    this.updateFeedCursor()
     this.refreshFeed()
+  },
+
+  updateFeedCursor() {
+    const y = this.state.cursor === 0 ? 164 : 240
+    this.state.widgets.feedRing.setProperty(prop.MORE, {
+      x: 74,
+      y,
+      w: 332,
+      h: 72,
+      radius: 20,
+      line_width: 4,
+      color: 0x00e5ff,
+    })
   },
 
   doFeed(kind) {
@@ -333,12 +376,14 @@ Page({
     this.state.widgets.feedInfo.setProperty(
       prop.TEXT,
       `飽 ${heartsStr(pet.hunger)} · 筋 ${heartsStr(pet.strength)}\n` +
-      `DP ${pet.dp}/${sp.maxDp} · 體重 ${pet.weight}G · 過食 ${pet.overfeeds} · 過量 ${pet.proteinOverdose}/7`
+      `DP ${pet.dp}/${sp.maxDp} · 體重 ${pet.weight}G · 過食 ${pet.overfeedCount || 0} · 過量 ${pet.proteinOverdose || 0}/7`
     )
   },
 
   // ===== MODE 3: LIGHTS + COLD MODE + BACKUP/SWAP =====
   buildLights() {
+    this.state.cursor = 0
+
     createWidget(widget.TEXT, {
       x: 80,
       y: 42,
@@ -362,14 +407,7 @@ Page({
       color: 0xffffff,
       text_size: 21,
       text: '💡 切換開關燈',
-      click_func: () => {
-        const st = getAppState()
-        const res = toggleLights(st, Date.now())
-        saveState(st)
-        vibe('light')
-        this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
-        this.refreshLights()
-      },
+      click_func: () => this.execLightAction(0),
     })
 
     this.state.widgets.coldBtn = createWidget(widget.BUTTON, {
@@ -383,14 +421,7 @@ Page({
       color: 0xffffff,
       text_size: 21,
       text: '❄️ 冰箱冷凍 / 解凍',
-      click_func: () => {
-        const st = getAppState()
-        const res = toggleColdMode(st, Date.now())
-        saveState(st)
-        vibe('notify')
-        this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
-        this.refreshLights()
-      },
+      click_func: () => this.execLightAction(1),
     })
 
     this.state.widgets.bkBtn1 = createWidget(widget.BUTTON, {
@@ -404,7 +435,7 @@ Page({
       color: 0xffffff,
       text_size: 18,
       text: '備份+V1蛋',
-      click_func: () => this.doBackup(1),
+      click_func: () => this.execLightAction(2),
     })
 
     this.state.widgets.bkBtn2 = createWidget(widget.BUTTON, {
@@ -418,7 +449,17 @@ Page({
       color: 0xffffff,
       text_size: 18,
       text: '備份+V2蛋',
-      click_func: () => this.doBackup(2),
+      click_func: () => this.execLightAction(3),
+    })
+
+    this.state.widgets.lightRing = createWidget(widget.STROKE_RECT, {
+      x: 74,
+      y: 88,
+      w: 332,
+      h: 66,
+      radius: 18,
+      line_width: 4,
+      color: 0x00e5ff,
     })
 
     this.state.widgets.bkInfo = createWidget(widget.TEXT, {
@@ -444,7 +485,7 @@ Page({
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.WRAP,
-      text: '備份可單機雙版本輪流育成',
+      text: 'UP/DOWN 選擇 · SELECT 執行',
     })
 
     createWidget(widget.BUTTON, {
@@ -461,15 +502,73 @@ Page({
       click_func: () => back(),
     })
 
+    this.state.keyHandler = (key, keyEvent) => {
+      if (keyEvent !== KEY_EVENT_CLICK) return false
+      if (key === KEY_UP) {
+        this.state.cursor = (this.state.cursor + 3) % 4
+        vibe('light')
+        this.updateLightCursor()
+        return true
+      }
+      if (key === KEY_DOWN) {
+        this.state.cursor = (this.state.cursor + 1) % 4
+        vibe('light')
+        this.updateLightCursor()
+        return true
+      }
+      if (key === KEY_SELECT) {
+        this.execLightAction(this.state.cursor)
+        return true
+      }
+      return false
+    }
+    try {
+      onKey({ callback: this.state.keyHandler })
+    } catch (_e) {}
+
+    this.updateLightCursor()
     this.refreshLights()
   },
 
-  doBackup(newEggVer) {
+  updateLightCursor() {
+    const rects = [
+      { x: 74, y: 88, w: 332, h: 66 },
+      { x: 74, y: 156, w: 332, h: 66 },
+      { x: 74, y: 224, w: 164, h: 66 },
+      { x: 242, y: 224, w: 164, h: 66 },
+    ]
+    const r = rects[this.state.cursor] || rects[0]
+    this.state.widgets.lightRing.setProperty(prop.MORE, {
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: r.h,
+      radius: 18,
+      line_width: 4,
+      color: 0x00e5ff,
+    })
+  },
+
+  execLightAction(idx) {
+    this.state.cursor = idx
+    this.updateLightCursor()
     const st = getAppState()
-    const res = backupAndSwap(st, newEggVer, Date.now())
-    saveState(st)
-    vibe(res.ok ? 'notify' : 'strong')
-    this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+    if (idx === 0) {
+      const res = toggleLights(st, Date.now())
+      saveState(st)
+      vibe('light')
+      this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+    } else if (idx === 1) {
+      const res = toggleColdMode(st, Date.now())
+      saveState(st)
+      vibe('notify')
+      this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+    } else {
+      const res = backupAndSwap(st, idx === 3 ? 2 : 1, Date.now())
+      saveState(st)
+      vibe(res.ok ? 'notify' : 'strong')
+      this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+    }
     this.refreshLights()
   },
 
@@ -502,6 +601,8 @@ Page({
   // ===== MODE 4: REBIRTH (CHOOSE V1 / V2 EGG) =====
   buildRebirth() {
     const st = getAppState()
+    this.state.cursor = 0
+
     createWidget(widget.TEXT, {
       x: 80,
       y: 52,
@@ -540,12 +641,7 @@ Page({
       color: 0xffffff,
       text_size: 22,
       text: '🥚 Ver.1 蛋 (亞古獸 / 電光暴龍)',
-      click_func: () => {
-        rebirth(st, 1, Date.now())
-        saveState(st)
-        vibe('notify')
-        back()
-      },
+      click_func: () => this.doRebirth(1),
     })
 
     createWidget(widget.BUTTON, {
@@ -559,12 +655,17 @@ Page({
       color: 0xffffff,
       text_size: 22,
       text: '🥚 Ver.2 蛋 (加布獸 / 偃月加魯魯)',
-      click_func: () => {
-        rebirth(st, 2, Date.now())
-        saveState(st)
-        vibe('notify')
-        back()
-      },
+      click_func: () => this.doRebirth(2),
+    })
+
+    this.state.widgets.rebirthRing = createWidget(widget.STROKE_RECT, {
+      x: 74,
+      y: 170,
+      w: 332,
+      h: 80,
+      radius: 20,
+      line_width: 4,
+      color: 0x00e5ff,
     })
 
     createWidget(widget.BUTTON, {
@@ -580,6 +681,40 @@ Page({
       text: '返回',
       click_func: () => back(),
     })
+
+    this.state.keyHandler = (key, keyEvent) => {
+      if (keyEvent !== KEY_EVENT_CLICK) return false
+      if (key === KEY_UP || key === KEY_DOWN) {
+        this.state.cursor = this.state.cursor === 0 ? 1 : 0
+        vibe('light')
+        this.state.widgets.rebirthRing.setProperty(prop.MORE, {
+          x: 74,
+          y: this.state.cursor === 0 ? 170 : 258,
+          w: 332,
+          h: 80,
+          radius: 20,
+          line_width: 4,
+          color: 0x00e5ff,
+        })
+        return true
+      }
+      if (key === KEY_SELECT) {
+        this.doRebirth(this.state.cursor === 0 ? 1 : 2)
+        return true
+      }
+      return false
+    }
+    try {
+      onKey({ callback: this.state.keyHandler })
+    } catch (_e) {}
+  },
+
+  doRebirth(ver) {
+    const st = getAppState()
+    rebirth(st, ver, Date.now())
+    saveState(st)
+    vibe('notify')
+    back()
   },
 
   onDestroy() {

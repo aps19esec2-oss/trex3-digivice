@@ -62,8 +62,7 @@ async function buildPreview(projectRelDir, baseName) {
     }
 
     // Write both .zip (matches zeus preview --local Content-Type: application/zip) and .zpk
-    const suffix = baseName === 'trex3-digivice-watchface' ? 'v4' : 'v3';
-    const zipPath = path.join(outDir, `${baseName}-${suffix}.zip`);
+    const zipPath = path.join(outDir, `${baseName}-v4.zip`);
     const zpkPath = path.join(outDir, `${baseName}.zpk`);
     fs.writeFileSync(zipPath, zpkBuf);
     fs.writeFileSync(zpkPath, zpkBuf);

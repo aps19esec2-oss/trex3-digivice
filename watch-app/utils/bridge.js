@@ -5,7 +5,6 @@ import {
   Vibrator,
   VIBRATOR_SCENE_SHORT_LIGHT,
   VIBRATOR_SCENE_SHORT_STRONG,
-  VIBRATOR_SCENE_NOTIFICATION,
 } from '@zos/sensor'
 import {
   createInitialState,
@@ -22,6 +21,7 @@ let _shared = null
 let _stepSensor = null
 let _hrSensor = null
 let _vibrator = null
+let _vibeTimer = null
 
 function getStorage() {
   if (!_storage) {
@@ -71,9 +71,22 @@ export function readWatchHeartRate() {
 export function vibe(kind = 'light') {
   try {
     if (!_vibrator) _vibrator = new Vibrator()
-    let mode = VIBRATOR_SCENE_SHORT_LIGHT
-    if (kind === 'strong') mode = VIBRATOR_SCENE_SHORT_STRONG
-    else if (kind === 'notify') mode = VIBRATOR_SCENE_NOTIFICATION
+    if (_vibeTimer !== null) {
+      clearTimeout(_vibeTimer)
+      _vibeTimer = null
+    }
+    if (kind === 'notify') {
+      // Two crisp pulses instead of system 3-pulse notification pattern
+      _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_STRONG })
+      _vibeTimer = setTimeout(() => {
+        _vibeTimer = null
+        try {
+          if (_vibrator) _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_STRONG })
+        } catch (_e) {}
+      }, 220)
+      return
+    }
+    const mode = kind === 'strong' ? VIBRATOR_SCENE_SHORT_STRONG : VIBRATOR_SCENE_SHORT_LIGHT
     _vibrator.start({ mode })
   } catch (_e) {}
 }

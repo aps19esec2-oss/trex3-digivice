@@ -21,7 +21,7 @@ Page({
   state: {
     version: 1,
     // V1 state
-    v1Pattern: 'UUDUD',
+    v1Pattern: 'LLLHH',
     v1Choices: '',
     v1Hits: 0,
     v1Done: false,
@@ -118,7 +118,7 @@ Page({
       color: 0xffffff,
       text_size: 22,
       text: '▲ 上段 (UP)',
-      click_func: () => this.pickV1('U'),
+      click_func: () => this.pickV1('H'),
     })
 
     this.state.widgets.btnDown = createWidget(widget.BUTTON, {
@@ -132,7 +132,7 @@ Page({
       color: 0xffffff,
       text_size: 22,
       text: '▼ 下段 (DN)',
-      click_func: () => this.pickV1('D'),
+      click_func: () => this.pickV1('L'),
     })
 
     createWidget(widget.BUTTON, {
@@ -159,11 +159,11 @@ Page({
         return false
       }
       if (key === KEY_UP) {
-        this.pickV1('U')
+        this.pickV1('H')
         return true
       }
       if (key === KEY_DOWN) {
-        this.pickV1('D')
+        this.pickV1('L')
         return true
       }
       return false
