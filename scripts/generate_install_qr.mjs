@@ -28,6 +28,14 @@ const qrOpts = {
   color: { dark: '#000000', light: '#FFFFFF' },
 };
 
+const compactQrOpts = {
+  type: 'png',
+  scale: 1,
+  margin: 4,
+  errorCorrectionLevel: 'M',
+  color: { dark: '#000000', light: '#FFFFFF' },
+};
+
 const appQrPath = path.join(qrDir, 'app-install-qr.png');
 const wfQrPath = path.join(qrDir, 'watchface-install-qr.png');
 
@@ -36,6 +44,8 @@ await QRCode.toFile(wfQrPath, wfZpkd1, qrOpts);
 
 const appDataUri = await QRCode.toDataURL(appZpkd1, qrOpts);
 const wfDataUri = await QRCode.toDataURL(wfZpkd1, qrOpts);
+const appCompactUri = await QRCode.toDataURL(appZpkd1, compactQrOpts);
+const wfCompactUri = await QRCode.toDataURL(wfZpkd1, compactQrOpts);
 
 const appSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-app-v4.zip')).size;
 const wfSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-watchface-v4.zip')).size;
@@ -46,6 +56,44 @@ function buildHtml({ isArtifact }) {
   const headerAction = isArtifact
     ? `<span class="text-xs font-mono px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">v2.0.1 DMC Ver.1&amp;2 • Preview Mode</span>`
     : `<a href="./simulator.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">🎮 開啟 DMC Ver.1&amp;2 模擬器</a>`;
+
+  const appImgTag = isArtifact
+    ? `<img id="appQrImg" alt="暴龍機 App QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />`
+    : `<img src="${appDataUri}" alt="暴龍機 App QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />`;
+  const wfImgTag = isArtifact
+    ? `<img id="wfQrImg" alt="互動錶面 QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />`
+    : `<img src="${wfDataUri}" alt="互動錶面 QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />`;
+
+  const appDlTag = isArtifact
+    ? `<button onclick="downloadQr(APP_QR, 'trex3-digivice-app-v4-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</button>`
+    : `<a href="${appDataUri}" download="trex3-digivice-app-v4-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</a>`;
+  const wfDlTag = isArtifact
+    ? `<button onclick="downloadQr(WF_QR, 'trex3-digivice-watchface-v4-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</button>`
+    : `<a href="${wfDataUri}" download="trex3-digivice-watchface-v4-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</a>`;
+
+  const artifactScript = isArtifact
+    ? `
+    const APP_QR = '${appCompactUri}';
+    const WF_QR = '${wfCompactUri}';
+    document.getElementById('appQrImg').src = APP_QR;
+    document.getElementById('wfQrImg').src = WF_QR;
+    function downloadQr(src, filename) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 512, 512);
+        const a = document.createElement('a');
+        a.href = c.toDataURL('image/png');
+        a.download = filename;
+        a.click();
+      };
+      img.src = src;
+    }`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="zh-HK">
@@ -75,7 +123,7 @@ function buildHtml({ isArtifact }) {
           <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.1 • ID 2039801 • ${fmtKB(appSize)}</span>
         </div>
         <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
-          <img src="${appDataUri}" alt="暴龍機 App QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />
+          ${appImgTag}
         </div>
         <p class="text-xs text-[var(--muted-foreground)] text-center">35 隻彩屏精靈・7 款解鎖彩色背景・V1 上下段/V2 力量計・8 大關卡・單機合體 Alter-S</p>
         <div class="w-full space-y-2 pt-1">
@@ -83,9 +131,7 @@ function buildHtml({ isArtifact }) {
             <input readonly value="${appZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
             <button onclick="copyTxt('${appZpkd1}', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 whitespace-nowrap">複製</button>
           </div>
-          <a href="${appDataUri}" download="trex3-digivice-app-v4-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
-            ⬇ 下載 App QR 圖片
-          </a>
+          ${appDlTag}
         </div>
       </div>
 
@@ -96,7 +142,7 @@ function buildHtml({ isArtifact }) {
           <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.1 • ID 2039802 • ${fmtKB(wfSize)}</span>
         </div>
         <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
-          <img src="${wfDataUri}" alt="互動錶面 QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />
+          ${wfImgTag}
         </div>
         <p class="text-xs text-[var(--muted-foreground)] text-center">怪獸自由散步跳動・頂部步數/心率顯示・DP/電量弧條・AOD 2.38% OPR・輕觸直達 App</p>
         <div class="w-full space-y-2 pt-1">
@@ -104,9 +150,7 @@ function buildHtml({ isArtifact }) {
             <input readonly value="${wfZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
             <button onclick="copyTxt('${wfZpkd1}', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 whitespace-nowrap">複製</button>
           </div>
-          <a href="${wfDataUri}" download="trex3-digivice-watchface-v4-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
-            ⬇ 下載錶面 QR 圖片
-          </a>
+          ${wfDlTag}
         </div>
       </div>
     </div>
@@ -120,14 +164,14 @@ function buildHtml({ isArtifact }) {
         <li><strong>建議直接用鏡頭對住電腦／另一部機螢幕掃描</strong>（直接掃描比從相簿選圖更穩定）。</li>
       </ol>
       <p class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]">
-        💡 升級覆蓋安裝直接掃描 v2.0.0 QR 即可，新版本已改用獨立存檔鍵 (<code class="font-mono">digivice_state_v2</code>) 支援完整 Ver.1 &amp; Ver.2 育成。
+        💡 升級覆蓋安裝直接掃描 <strong>v2.0.1</strong> QR 即可（已修復：餵食上下框選、V1 上下段命中、圖鑑上下掣、兩下震動、錶面怪獸走動與頂部步數心率），存檔鍵 <code class="font-mono">digivice_state_v2</code> 會保留現有育成進度。
       </p>
       <p class="text-xs text-[var(--muted-foreground)]">
         🔗 GitHub 專案：<a href="https://github.com/aps19esec2-oss/trex3-digivice" class="text-[var(--link)] underline">aps19esec2-oss/trex3-digivice</a>
       </p>
     </div>
   </div>
-  <script>
+  <script>${artifactScript}
     function copyTxt(val, btn) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(val).then(() => {
