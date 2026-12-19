@@ -332,55 +332,67 @@ function renderWatchface(isAod) {
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
 
+  if (!isAod) {
+    // Top Steps & Heart Rate HUD above clock
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('步 ' + (state.meta.lastStepTotal || 0), 236, 56);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fb7185';
+    ctx.fillText('♥ ' + (72 + (frameTick % 5)), 252, 56);
+  }
+
   // Clock
   ctx.textAlign = 'center';
-  ctx.font = 'bold 56px monospace';
+  ctx.font = 'bold 54px monospace';
   if (isAod) {
     ctx.strokeStyle = '#9ca3af';
     ctx.lineWidth = 2;
-    ctx.strokeText(hh + ':' + mm, 240, 112);
+    ctx.strokeText(hh + ':' + mm, 240, 122);
   } else {
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(hh + ':' + mm, 240, 112);
+    ctx.fillText(hh + ':' + mm, 240, 122);
   }
 
   if (!isAod) {
-    // Left step arc & right DP arc
+    // Left DP/step arc & right battery arc
     ctx.lineWidth = 8;
     ctx.strokeStyle = '#1e293b';
     ctx.beginPath(); ctx.arc(240, 240, 222, Math.PI * 0.75, Math.PI * 1.25); ctx.stroke();
-    ctx.strokeStyle = '#00e5ff';
-    const stepPct = Math.min(1, (state.meta.lastStepTotal % 10000) / 10000 || 0.4);
-    ctx.beginPath(); ctx.arc(240, 240, 222, Math.PI * 0.75, Math.PI * (0.75 + 0.5 * stepPct)); ctx.stroke();
+    ctx.strokeStyle = snap.isFrozen ? '#60a5fa' : '#00e5ff';
+    const dpPct = snap.maxDp > 0 ? snap.dp / snap.maxDp : Math.min(1, (state.meta.lastStepTotal % 10000) / 10000 || 0.4);
+    ctx.beginPath(); ctx.arc(240, 240, 222, Math.PI * 0.75, Math.PI * (0.75 + 0.5 * dpPct)); ctx.stroke();
 
     ctx.strokeStyle = '#1e293b';
     ctx.beginPath(); ctx.arc(240, 240, 222, -Math.PI * 0.25, Math.PI * 0.25); ctx.stroke();
     ctx.strokeStyle = '#4ade80';
-    const dpPct = snap.maxDp > 0 ? snap.dp / snap.maxDp : 1;
-    ctx.beginPath(); ctx.arc(240, 240, 222, -Math.PI * 0.25, -Math.PI * 0.25 + Math.PI * 0.5 * dpPct); ctx.stroke();
+    ctx.beginPath(); ctx.arc(240, 240, 222, -Math.PI * 0.25, -Math.PI * 0.25 + Math.PI * 0.44); ctx.stroke();
 
-    drawStageBackdrop(snap.selectedBg, 115, 146, 250, 174, snap.timePhase);
+    drawStageBackdrop(snap.selectedBg, 84, 158, 312, 164, snap.timePhase);
   }
 
   const spFrames = SPRITES[snap.speciesId] || SPRITES.egg_v1;
   if (isAod) {
-    drawGrid(spFrames[0], 192, 182, 6, false, '#6b7280');
+    drawGrid(spFrames[0], 192, 186, 6, false, '#6b7280');
   } else {
-    drawGrid(spFrames[frameTick % 2], 176, 170, 8, false);
-    if (snap.isFrozen) drawGrid(ICONS.freeze, 308, 160, 2);
-    else if (snap.isSick) drawGrid(ICONS.sick, 308, 160, 2);
-    else if (snap.isSleeping) drawGrid(ICONS.zzz, 308, 160, 2);
-    else if (snap.hasAlert) drawGrid(ICONS.alert, 308, 160, 2);
+    const walkX = (!snap.isFrozen && !snap.isSleeping && snap.stage > 0) ? paceX : 0;
+    const hopY = (!snap.isFrozen && !snap.isSleeping && snap.stage > 0 && frameTick % 2 === 1) ? -6 : 0;
+    drawGrid(spFrames[snap.isFrozen ? 0 : (frameTick % 2)], 176 + walkX, 174 + hopY, 8, false);
+    if (snap.isFrozen) drawGrid(ICONS.freeze, 352, 168, 2);
+    else if (snap.isSick) drawGrid(ICONS.sick, 352, 168, 2);
+    else if (snap.isSleeping) drawGrid(ICONS.zzz, 352, 168, 2);
+    else if (snap.hasAlert) drawGrid(ICONS.alert, 352, 168, 2);
 
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = '#fde047';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText('V' + snap.version + ' ' + snap.nameZh, 240, 356);
+    ctx.fillText('V' + snap.version + ' ' + snap.nameZh + ' 飽' + snap.hunger + '筋' + snap.strength, 240, 350);
     ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('DP ' + snap.dp + '/' + snap.maxDp + ' • WIN ' + snap.winRate + '% • ' + snap.zoneName, 240, 384);
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText(snap.zoneName + ' • DP ' + snap.dp + '/' + snap.maxDp + ' • 勝' + snap.winRate + '%', 240, 380);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '14px sans-serif';
-    ctx.fillText('輕觸暴龍直達育成 App', 240, 412);
+    ctx.font = '15px sans-serif';
+    ctx.fillText('電 88% · 輕觸暴龍進入育成', 240, 410);
   }
 }
 

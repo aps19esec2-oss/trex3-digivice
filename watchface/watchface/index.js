@@ -11,8 +11,14 @@ const DIGIT_W = 40
 const COLON_W = 16
 const DIGIT_H = 56
 const DIGIT_GAP = 4
-const CLOCK_Y = 58
+const CLOCK_Y = 74
 const SCREEN_W = 480
+
+// Digimon stage center & walking bounds inside [84, 160, 396, 322]
+const PET_BASE_X = 176
+const PET_BASE_Y = 170
+const PET_PACE_MAX = 64
+const PET_PACE_STEP = 16
 
 const STAGE_LABEL = ['蛋', '幼I', '幼II', '成長', '成熟', '完全', '究極', '超究']
 const WEEK_ZH = ['', '一', '二', '三', '四', '五', '六', '日']
@@ -37,6 +43,9 @@ WatchFace({
     this.batterySensor = null
     this.animTimer = null
     this.frame = 0
+    this.paceX = 0
+    this.paceDir = 1
+    this.hopY = 0
     this.activeSpeciesId = 'greymon'
     this.syncData = null
     this.w = {}
@@ -84,6 +93,35 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
+    // ===== TOP BIOMETRICS (STEPS + HEART RATE) =====
+    this.w.topSteps = createWidget(widget.TEXT, {
+      x: 112,
+      y: 42,
+      w: 132,
+      h: 28,
+      color: 0x38bdf8,
+      text_size: 21,
+      align_h: align.RIGHT,
+      align_v: align.CENTER_V,
+      text_style: text_style.NONE,
+      text: '步 0',
+      show_level: show_level.ONLY_NORMAL,
+    })
+
+    this.w.topHr = createWidget(widget.TEXT, {
+      x: 256,
+      y: 42,
+      w: 112,
+      h: 28,
+      color: 0xfb7185,
+      text_size: 21,
+      align_h: align.LEFT,
+      align_v: align.CENTER_V,
+      text_style: text_style.NONE,
+      text: '♥ --',
+      show_level: show_level.ONLY_NORMAL,
+    })
+
     // ===== DYNAMIC PIXEL CLOCK (NORMAL + AOD) =====
     this.w.clockNorm = []
     this.w.clockAod = []
@@ -114,11 +152,11 @@ WatchFace({
     // Date line below clock (normal mode)
     this.w.dateText = createWidget(widget.TEXT, {
       x: 120,
-      y: 120,
+      y: 132,
       w: 240,
       h: 26,
       color: 0x94a3b8,
-      text_size: 20,
+      text_size: 19,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.NONE,
@@ -126,10 +164,10 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
-    // ===== CENTER ANIMATED DIGIMON =====
+    // ===== CENTER WALKING DIGIMON =====
     this.w.petSprite = createWidget(widget.IMG, {
-      x: 176,
-      y: 162,
+      x: PET_BASE_X,
+      y: PET_BASE_Y,
       w: 128,
       h: 128,
       src: 'sprites/greymon_0.png',
@@ -139,17 +177,17 @@ WatchFace({
     // Low-OPR outline silhouette for AOD
     this.w.petAod = createWidget(widget.IMG, {
       x: 192,
-      y: 178,
+      y: 186,
       w: 96,
       h: 96,
       src: 'aod/greymon.png',
       show_level: AOD_SL,
     })
 
-    // Status icon (freeze / sick / zzz / alert) in normal mode
+    // Status icons (freeze / sick / zzz / alert / poop) inside wide stage
     this.w.alertIcon = createWidget(widget.IMG, {
-      x: 318,
-      y: 162,
+      x: 352,
+      y: 168,
       w: 32,
       h: 32,
       src: 'icons/alert_sm.png',
@@ -158,8 +196,8 @@ WatchFace({
     this.w.alertIcon.setProperty(prop.VISIBLE, false)
 
     this.w.poopIcon = createWidget(widget.IMG, {
-      x: 130,
-      y: 256,
+      x: 96,
+      y: 276,
       w: 32,
       h: 32,
       src: 'icons/poop_sm.png',
@@ -170,9 +208,9 @@ WatchFace({
     // Pet name & stage pill below stage frame
     this.w.petPill = createWidget(widget.TEXT, {
       x: 90,
-      y: 318,
+      y: 328,
       w: 300,
-      h: 30,
+      h: 28,
       color: 0xfde047,
       text_size: 21,
       align_h: align.CENTER_H,
@@ -182,28 +220,14 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
-    // Bottom biometrics (steps / HR / battery)
-    this.w.bioText = createWidget(widget.TEXT, {
-      x: 78,
-      y: 356,
-      w: 324,
-      h: 30,
-      color: 0xe2e8f0,
-      text_size: 20,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text_style: text_style.NONE,
-      text: '',
-      show_level: show_level.ONLY_NORMAL,
-    })
-
+    // Zone / DP / Win% line
     this.w.zoneText = createWidget(widget.TEXT, {
-      x: 96,
-      y: 392,
-      w: 288,
-      h: 26,
+      x: 90,
+      y: 360,
+      w: 300,
+      h: 28,
       color: 0x38bdf8,
-      text_size: 18,
+      text_size: 19,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.ELLIPSIS,
@@ -211,11 +235,26 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
-    // Transparent interactive hit area over center Digimon stage -> Launch Mini Program
+    // Bottom battery & launch hint
+    this.w.battText = createWidget(widget.TEXT, {
+      x: 118,
+      y: 394,
+      w: 244,
+      h: 26,
+      color: 0x94a3b8,
+      text_size: 18,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.NONE,
+      text: '',
+      show_level: show_level.ONLY_NORMAL,
+    })
+
+    // Transparent interactive hit area over full walking stage -> Launch Mini Program
     this.w.tapZone = createWidget(widget.IMG, {
-      x: 140,
-      y: 152,
-      w: 200,
+      x: 84,
+      y: 160,
+      w: 312,
       h: 162,
       src: '',
       show_level: show_level.ONLY_NORMAL,
@@ -305,8 +344,8 @@ WatchFace({
 
       if (this.syncData.isFrozen) {
         this.w.alertIcon.setProperty(prop.MORE, {
-          x: 318,
-          y: 162,
+          x: 352,
+          y: 168,
           w: 32,
           h: 32,
           src: 'icons/freeze_sm.png',
@@ -314,8 +353,8 @@ WatchFace({
         this.w.alertIcon.setProperty(prop.VISIBLE, true)
       } else if (this.syncData.isSick) {
         this.w.alertIcon.setProperty(prop.MORE, {
-          x: 318,
-          y: 162,
+          x: 352,
+          y: 168,
           w: 32,
           h: 32,
           src: 'icons/sick_sm.png',
@@ -323,8 +362,8 @@ WatchFace({
         this.w.alertIcon.setProperty(prop.VISIBLE, true)
       } else if (this.syncData.isSleeping) {
         this.w.alertIcon.setProperty(prop.MORE, {
-          x: 318,
-          y: 162,
+          x: 352,
+          y: 168,
           w: 32,
           h: 32,
           src: 'icons/zzz_sm.png',
@@ -332,8 +371,8 @@ WatchFace({
         this.w.alertIcon.setProperty(prop.VISIBLE, true)
       } else if (this.syncData.hasAlert || this.syncData.canJogress) {
         this.w.alertIcon.setProperty(prop.MORE, {
-          x: 318,
-          y: 162,
+          x: 352,
+          y: 168,
           w: 32,
           h: 32,
           src: 'icons/alert_sm.png',
@@ -368,7 +407,7 @@ WatchFace({
     // Update AOD outline sprite to match current companion
     this.w.petAod.setProperty(prop.MORE, {
       x: 192,
-      y: 178,
+      y: 186,
       w: 96,
       h: 96,
       src: `aod/${this.activeSpeciesId}.png`,
@@ -496,14 +535,17 @@ WatchFace({
     })
 
     const hrStr = hr > 0 ? String(hr) : '--'
-    this.w.bioText.setProperty(prop.TEXT, `步 ${steps}   ♥ ${hrStr}   電 ${batt}%`)
+    this.w.topSteps.setProperty(prop.TEXT, `步 ${steps}`)
+    this.w.topHr.setProperty(prop.TEXT, `♥ ${hrStr}`)
+    this.w.battText.setProperty(prop.TEXT, `電 ${batt}% · 輕觸暴龍進入育成`)
   },
 
   renderPetFrame() {
-    const f = this.syncData && this.syncData.isFrozen ? 0 : this.frame
+    const isFrozen = !!(this.syncData && this.syncData.isFrozen)
+    const f = isFrozen ? 0 : this.frame
     this.w.petSprite.setProperty(prop.MORE, {
-      x: 176,
-      y: 162,
+      x: PET_BASE_X + this.paceX,
+      y: PET_BASE_Y + this.hopY,
       w: 128,
       h: 128,
       src: `sprites/${this.activeSpeciesId}_${f}.png`,
@@ -514,8 +556,29 @@ WatchFace({
     this.stopAnim()
     this.animTimer = setInterval(() => {
       this.frame = this.frame === 0 ? 1 : 0
+      const isFrozen = !!(this.syncData && this.syncData.isFrozen)
+      const isSleeping = !!(this.syncData && this.syncData.isSleeping)
+      const isEgg = !!(this.syncData && this.syncData.stage === 0)
+
+      if (isFrozen || isSleeping) {
+        this.paceX = 0
+        this.hopY = 0
+      } else if (isEgg) {
+        this.paceX = this.frame === 0 ? -4 : 4
+        this.hopY = 0
+      } else {
+        this.paceX += this.paceDir * PET_PACE_STEP
+        if (this.paceX >= PET_PACE_MAX) {
+          this.paceX = PET_PACE_MAX
+          this.paceDir = -1
+        } else if (this.paceX <= -PET_PACE_MAX) {
+          this.paceX = -PET_PACE_MAX
+          this.paceDir = 1
+        }
+        this.hopY = this.frame === 1 ? -6 : 0
+      }
       this.renderPetFrame()
-    }, 700)
+    }, 650)
   },
 
   stopAnim() {

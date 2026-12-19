@@ -253,9 +253,9 @@ def make_circular_bg(kind="app"):
 
     elif kind == "wf":
         draw.ellipse([6, 6, 474, 474], outline=ring_outer, width=3)
-        # Subtle recessed pixel stage in middle
-        draw.rounded_rectangle([120, 152, 360, 314], radius=28, fill=(10, 10, 10, 255), outline=(42, 42, 42, 255), width=2)
-        draw.line([144, 292, 336, 292], fill=(34, 34, 34, 255), width=2)
+        # Wide recessed pixel stage in middle so Digimon can walk left/right freely
+        draw.rounded_rectangle([84, 160, 396, 322], radius=26, fill=(10, 10, 10, 255), outline=(42, 42, 42, 255), width=2)
+        draw.line([104, 300, 376, 300], fill=(34, 34, 34, 255), width=2)
         # Subtle tactical arc tracks for left (steps) & right (battery)
         draw.arc([16, 16, 464, 464], start=132, end=228, fill=(32, 32, 32, 255), width=8)
         draw.arc([16, 16, 464, 464], start=-48, end=48, fill=(32, 32, 32, 255), width=8)
