@@ -62,7 +62,7 @@ async function buildPreview(projectRelDir, baseName) {
     }
 
     // Write both .zip (matches zeus preview --local Content-Type: application/zip) and .zpk
-    const zipPath = path.join(outDir, `${baseName}-v5.zip`);
+    const zipPath = path.join(outDir, `${baseName}-v6.zip`);
     const zpkPath = path.join(outDir, `${baseName}.zpk`);
     fs.writeFileSync(zipPath, zpkBuf);
     fs.writeFileSync(zpkPath, zpkBuf);

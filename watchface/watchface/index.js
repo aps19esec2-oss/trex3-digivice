@@ -1,8 +1,12 @@
 import { createWidget, widget, prop, align, text_style, event, show_level } from '@zos/ui'
 import { Time, Step, HeartRate, Battery } from '@zos/sensor'
 import { launchApp } from '@zos/router'
-import * as zosFs from '@zos/fs'
-import * as shareStorage from '@zos/share-storage'
+import { openSync, readSync, closeSync, O_RDONLY } from '@zos/fs'
+import {
+  FileSystem as ShareFileSystem,
+  LocalStorage as ShareLocalStorage,
+  TypedStorage,
+} from '@zos/share-storage'
 
 const DIGIVICE_APP_ID = 2039801
 const SHARE_SCOPE = 'digivice-sync'
@@ -467,20 +471,22 @@ WatchFace({
     // Channel 1 (Primary): @zos/fs openSync with target appId (API 3.0+)
     try {
       if (
-        typeof zosFs.openSync === 'function' &&
-        typeof zosFs.readSync === 'function' &&
-        typeof zosFs.closeSync === 'function'
+        typeof openSync === 'function' &&
+        typeof readSync === 'function' &&
+        typeof closeSync === 'function'
       ) {
-        const flag = typeof zosFs.O_RDONLY === 'number' ? zosFs.O_RDONLY : 0
-        const fd = zosFs.openSync({
+        const openOpt = {
           path: SYNC_FILE,
-          flag,
           options: { appId: DIGIVICE_APP_ID },
-        })
+        }
+        if (typeof O_RDONLY === 'number') {
+          openOpt.flag = O_RDONLY
+        }
+        const fd = openSync(openOpt)
         if (typeof fd === 'number' && fd >= 0) {
           try {
             const buffer = new ArrayBuffer(2048)
-            const bytesRead = zosFs.readSync({
+            const bytesRead = readSync({
               fd,
               buffer,
               options: { offset: 0, length: 2048, position: 0 },
@@ -491,7 +497,7 @@ WatchFace({
             }
           } finally {
             try {
-              zosFs.closeSync({ fd })
+              closeSync({ fd })
             } catch (_e) {}
           }
         }
@@ -500,8 +506,8 @@ WatchFace({
 
     // Channel 2 (Secondary): @zos/share-storage FileSystem
     try {
-      if (typeof shareStorage.FileSystem === 'function') {
-        const fs = new shareStorage.FileSystem(DIGIVICE_APP_ID)
+      if (typeof ShareFileSystem === 'function') {
+        const fs = new ShareFileSystem(DIGIVICE_APP_ID)
         const text = fs.readFileSync({
           path: SYNC_FILE,
           options: { encoding: 'utf8' },
@@ -514,8 +520,8 @@ WatchFace({
 
     // Channel 3 (Tertiary): @zos/share-storage LocalStorage (fresh instance avoids stale RAM cache)
     try {
-      if (typeof shareStorage.LocalStorage === 'function') {
-        const store = new shareStorage.LocalStorage(DIGIVICE_APP_ID, SHARE_LOCAL_FILE)
+      if (typeof ShareLocalStorage === 'function') {
+        const store = new ShareLocalStorage(DIGIVICE_APP_ID, SHARE_LOCAL_FILE)
         if (!store.isExisted || store.isExisted()) {
           const raw = store.getItem('snap', null)
           if (raw) pushCand(normalizeSnapshot(raw))
@@ -525,8 +531,8 @@ WatchFace({
 
     // Channel 4 (Quaternary): @zos/share-storage TypedStorage (fresh instance)
     try {
-      if (typeof shareStorage.TypedStorage === 'function') {
-        const store = new shareStorage.TypedStorage(DIGIVICE_APP_ID, SHARE_SCOPE)
+      if (typeof TypedStorage === 'function') {
+        const store = new TypedStorage(DIGIVICE_APP_ID, SHARE_SCOPE)
         const jsonSnap = parseSyncJson(store.getString('snapJson', ''))
         if (jsonSnap) {
           pushCand(jsonSnap)

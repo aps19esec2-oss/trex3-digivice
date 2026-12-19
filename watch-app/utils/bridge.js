@@ -1,5 +1,13 @@
-import * as zosStorage from '@zos/storage'
-import * as zosFs from '@zos/fs'
+import { LocalStorage, ShareLocalStorage, ShareTypedStorage } from '@zos/storage'
+import {
+  openSync,
+  writeSync,
+  writeFileSync,
+  closeSync,
+  O_WRONLY,
+  O_CREAT,
+  O_TRUNC,
+} from '@zos/fs'
 import {
   Step,
   HeartRate,
@@ -31,8 +39,8 @@ let _vibeTimer = null
 function getStorage() {
   if (!_storage) {
     try {
-      if (typeof zosStorage.LocalStorage === 'function') {
-        _storage = new zosStorage.LocalStorage()
+      if (typeof LocalStorage === 'function') {
+        _storage = new LocalStorage()
       }
     } catch (_e) {
       _storage = null
@@ -44,8 +52,8 @@ function getStorage() {
 function getShareLocal() {
   if (!_shareLocal) {
     try {
-      if (typeof zosStorage.ShareLocalStorage === 'function') {
-        _shareLocal = new zosStorage.ShareLocalStorage(SHARE_LOCAL_FILE)
+      if (typeof ShareLocalStorage === 'function') {
+        _shareLocal = new ShareLocalStorage(SHARE_LOCAL_FILE)
       }
     } catch (_e) {
       _shareLocal = null
@@ -57,8 +65,8 @@ function getShareLocal() {
 function getShared() {
   if (!_shared) {
     try {
-      if (typeof zosStorage.ShareTypedStorage === 'function') {
-        _shared = new zosStorage.ShareTypedStorage(SHARE_SCOPE)
+      if (typeof ShareTypedStorage === 'function') {
+        _shared = new ShareTypedStorage(SHARE_SCOPE)
       }
     } catch (_e) {
       _shared = null
@@ -135,10 +143,8 @@ export function publishWatchfaceSnapshot(state) {
   let asciiJson = ''
   let filePayload = ''
   try {
-    snap = {
-      ...getWatchfaceSnapshot(state, nowMs),
-      updatedAt: nowMs,
-    }
+    snap = getWatchfaceSnapshot(state, nowMs)
+    snap.updatedAt = nowMs
     asciiJson = toAsciiJson(snap)
     filePayload = `${asciiJson}\n`
   } catch (_e) {
@@ -149,26 +155,31 @@ export function publishWatchfaceSnapshot(state) {
   try {
     let wrote = false
     if (
-      typeof zosFs.openSync === 'function' &&
-      typeof zosFs.writeSync === 'function' &&
-      typeof zosFs.closeSync === 'function'
+      typeof openSync === 'function' &&
+      typeof writeSync === 'function' &&
+      typeof closeSync === 'function' &&
+      typeof O_WRONLY === 'number' &&
+      typeof O_CREAT === 'number' &&
+      typeof O_TRUNC === 'number'
     ) {
-      const flag = (zosFs.O_WRONLY || 1) | (zosFs.O_CREAT || 64) | (zosFs.O_TRUNC || 512)
-      const fd = zosFs.openSync({ path: SYNC_FILE, flag })
+      const fd = openSync({
+        path: SYNC_FILE,
+        flag: O_WRONLY | O_CREAT | O_TRUNC,
+      })
       if (typeof fd === 'number' && fd >= 0) {
         try {
           const buf = asciiToBuffer(filePayload)
-          zosFs.writeSync({ fd, buffer: buf })
+          writeSync({ fd, buffer: buf })
           wrote = true
         } finally {
           try {
-            zosFs.closeSync({ fd })
+            closeSync({ fd })
           } catch (_e) {}
         }
       }
     }
-    if (!wrote && typeof zosFs.writeFileSync === 'function') {
-      zosFs.writeFileSync({
+    if (!wrote && typeof writeFileSync === 'function') {
+      writeFileSync({
         path: SYNC_FILE,
         data: filePayload,
         options: { encoding: 'utf8' },
