@@ -11,6 +11,7 @@
     "sim": "node scripts/build_simulator.mjs",
     "build:app": "npm run sync:shared && cd watch-app && npx zeus build --target \"Amazfit T-Rex 3\"",
     "build:wf": "cd watchface && npx zeus build --target \"Amazfit T-Rex 3\"",
+    "build:preview": "npm run sync:shared && node scripts/build_preview_packages.mjs && node scripts/generate_install_qr.mjs pages",
     "build": "npm run assets && npm run sync:shared && npm test && npm run sim"
   },
   "devDependencies": {
