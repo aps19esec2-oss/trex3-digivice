@@ -6,7 +6,7 @@ import QRCode from 'qrcode';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
-const modeArg = process.argv[2] || 'raw';
+const modeArg = process.argv[2] || 'pages';
 const baseUrl =
   modeArg === 'pages'
     ? 'https://aps19esec2-oss.github.io/trex3-digivice/packages'
@@ -42,7 +42,12 @@ const wfSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-w
 
 const fmtKB = (b) => `${(b / 1024).toFixed(1)} KB`;
 
-const docsIndexHtml = `<!DOCTYPE html>
+function buildHtml({ isArtifact }) {
+  const headerAction = isArtifact
+    ? `<span class="text-xs font-mono px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">Host: ${modeArg === 'pages' ? 'GitHub Pages' : 'GitHub Raw'}</span>`
+    : `<a href="./simulator.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">🎮 開啟網頁模擬器</a>`;
+
+  return `<!DOCTYPE html>
 <html lang="zh-HK">
 <head>
   <meta charset="UTF-8" />
@@ -50,58 +55,56 @@ const docsIndexHtml = `<!DOCTYPE html>
   <title>Amazfit T-Rex 3 彩屏暴龍機 — 免登入 QR 安裝</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
 </head>
-<body class="bg-[var(--background,#0b0f17)] text-[var(--foreground,#f8fafc)] antialiased min-h-screen">
-  <div class="max-w-4xl mx-auto px-4 py-6 space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border,#1e293b)]">
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-4xl mx-auto px-4 py-6 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold tracking-tight">🦖 Amazfit T-Rex 3 彩屏暴龍機 — 免登入安裝</h1>
-        <p class="text-xs sm:text-sm text-[var(--muted-foreground,#94a3b8)] mt-1">
-          毋須 <code>zeus login</code>・毋須電腦・毋須 Zepp 開發者帳號！用手機 Zepp App 開發者模式一掃即裝。
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1">
+          毋須 <code class="font-mono">zeus login</code>・毋須電腦・毋須 Zepp 開發者帳號！用手機 Zepp App 開發者模式一掃即裝。
         </p>
       </div>
-      <a href="./simulator.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--primary,#0284c7)] text-[var(--primary-foreground,#ffffff)] hover:opacity-90">
-        🎮 開啟網頁模擬器
-      </a>
+      ${headerAction}
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
       <!-- App QR Card -->
-      <div class="bg-[var(--card,#111827)] border border-[var(--border,#1f2937)] rounded-2xl p-5 flex flex-col items-center space-y-3">
-        <div class="w-full flex items-center justify-between">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
+        <div class="w-full flex items-center justify-between gap-2">
           <h2 class="text-base font-bold">1️⃣ 暴龍機手錶 App</h2>
-          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border,#334155)] text-[var(--muted-foreground,#94a3b8)]">ID: 2039801 • ${fmtKB(appSize)}</span>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">ID: 2039801 • ${fmtKB(appSize)}</span>
         </div>
-        <div class="bg-white p-3 rounded-2xl shadow-sm">
+        <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
           <img src="${appDataUri}" alt="暴龍機 App QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />
         </div>
-        <p class="text-xs text-[var(--muted-foreground,#94a3b8)] text-center">22 隻雙格彩屏數碼獸・7 大計步冒險區・搖錶爆氣對戰</p>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">22 隻雙格彩屏數碼獸・7 大計步冒險區・搖錶爆氣對戰</p>
         <div class="w-full space-y-2 pt-1">
           <div class="flex items-center gap-2">
-            <input readonly value="${appZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background,#0b0f17)] border border-[var(--border,#334155)] text-[var(--foreground,#e2e8f0)] min-w-0" />
-            <button onclick="copyTxt('${appZpkd1}', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border,#334155)] hover:opacity-80 whitespace-nowrap">複製</button>
+            <input readonly value="${appZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
+            <button onclick="copyTxt('${appZpkd1}', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 whitespace-nowrap">複製</button>
           </div>
-          <a href="./qr/app-install-qr.png" download="trex3-digivice-app-qr.png" class="block w-full text-center text-xs font-bold py-2 rounded-xl bg-[var(--primary,#0284c7)] text-[var(--primary-foreground,#ffffff)] hover:opacity-90">
+          <a href="${appDataUri}" download="trex3-digivice-app-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
             ⬇ 下載 App QR 圖片（存入相簿掃描）
           </a>
         </div>
       </div>
 
       <!-- Watchface QR Card -->
-      <div class="bg-[var(--card,#111827)] border border-[var(--border,#1f2937)] rounded-2xl p-5 flex flex-col items-center space-y-3">
-        <div class="w-full flex items-center justify-between">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
+        <div class="w-full flex items-center justify-between gap-2">
           <h2 class="text-base font-bold">2️⃣ 互動暴龍錶面</h2>
-          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border,#334155)] text-[var(--muted-foreground,#94a3b8)]">ID: 2039802 • ${fmtKB(wfSize)}</span>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">ID: 2039802 • ${fmtKB(wfSize)}</span>
         </div>
-        <div class="bg-white p-3 rounded-2xl shadow-sm">
+        <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
           <img src="${wfDataUri}" alt="互動錶面 QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />
         </div>
-        <p class="text-xs text-[var(--muted-foreground,#94a3b8)] text-center">同步暴龍狀態・步數/電量弧條・AOD 2.45% OPR・輕觸直達 App</p>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">同步暴龍狀態・步數/電量弧條・AOD 2.45% OPR・輕觸直達 App</p>
         <div class="w-full space-y-2 pt-1">
           <div class="flex items-center gap-2">
-            <input readonly value="${wfZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background,#0b0f17)] border border-[var(--border,#334155)] text-[var(--foreground,#e2e8f0)] min-w-0" />
-            <button onclick="copyTxt('${wfZpkd1}', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border,#334155)] hover:opacity-80 whitespace-nowrap">複製</button>
+            <input readonly value="${wfZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
+            <button onclick="copyTxt('${wfZpkd1}', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 whitespace-nowrap">複製</button>
           </div>
-          <a href="./qr/watchface-install-qr.png" download="trex3-digivice-watchface-qr.png" class="block w-full text-center text-xs font-bold py-2 rounded-xl bg-[var(--primary,#0284c7)] text-[var(--primary-foreground,#ffffff)] hover:opacity-90">
+          <a href="${wfDataUri}" download="trex3-digivice-watchface-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
             ⬇ 下載錶面 QR 圖片（存入相簿掃描）
           </a>
         </div>
@@ -109,15 +112,18 @@ const docsIndexHtml = `<!DOCTYPE html>
     </div>
 
     <!-- Instructions -->
-    <div class="bg-[var(--card,#111827)] border border-[var(--border,#1f2937)] rounded-2xl p-5 space-y-3 text-sm">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3 text-sm">
       <h3 class="font-bold">📱 手機 3 步上錶教學（Amazfit T-Rex 3）</h3>
-      <ol class="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-[var(--foreground,#e2e8f0)]">
+      <ol class="list-decimal list-inside space-y-1.5 text-xs sm:text-sm">
         <li>打開手機 <strong>Zepp App</strong> → <strong>個人檔案</strong> → <strong>設定</strong> → <strong>關於</strong> → 連續點擊 <strong>Zepp 圖示 7 次</strong>開啟「開發者模式」。</li>
         <li>返回 <strong>個人檔案</strong> → 點擊你的 <strong>Amazfit T-Rex 3</strong> → 滑到最底進入 <strong>開發者模式</strong> → 按右上角 <strong>「＋ / 掃描」</strong>。</li>
         <li>直接掃描上方白底 QR Code（如果用同一部手機睇緊呢頁，可以按「下載 QR 圖片」存入相簿，再喺掃描畫面右上角揀相簿匯入）。</li>
       </ol>
-      <p class="text-xs text-[var(--muted-foreground,#94a3b8)] pt-2 border-t border-[var(--border,#1f2937)]">
-        💡 小提示：透過 <code>zpkd1://</code> 免登入安裝後，暴龍機 App 同錶面會直接安裝去手錶嘅 <strong>App 列表</strong> 同 <strong>錶面列表</strong>（手機開發者模式清單可能唔會顯示名稱，屬正常現象！）。裝好上錶後，隨時可以將 GitHub Repo 轉做 Private，唔會影響手錶運作。
+      <p class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]">
+        💡 小提示：透過 <code class="font-mono">zpkd1://</code> 免登入安裝後，暴龍機 App 同錶面會直接安裝去手錶嘅 <strong>App 列表</strong> 同 <strong>錶面列表</strong>（手機開發者模式清單可能唔會顯示名稱，屬正常現象！）。裝好上錶後，隨時可以將 GitHub Repo 轉做 Private，唔會影響手錶運作。
+      </p>
+      <p class="text-xs text-[var(--muted-foreground)]">
+        🔗 GitHub 專案：<a href="https://github.com/aps19esec2-oss/trex3-digivice" class="text-[var(--link)] underline">aps19esec2-oss/trex3-digivice</a>
       </p>
     </div>
   </div>
@@ -135,8 +141,11 @@ const docsIndexHtml = `<!DOCTYPE html>
 </body>
 </html>
 `;
+}
 
-const outHtml = path.join(root, 'docs', 'index.html');
-fs.writeFileSync(outHtml, docsIndexHtml, 'utf8');
+const outDocsHtml = path.join(root, 'docs', 'index.html');
+const outArtifactHtml = path.join(root, 'scripts', 'artifact_qr.html');
+fs.writeFileSync(outDocsHtml, buildHtml({ isArtifact: false }), 'utf8');
+fs.writeFileSync(outArtifactHtml, buildHtml({ isArtifact: true }), 'utf8');
 
 console.log(JSON.stringify({ mode: modeArg, appZpkd1, wfZpkd1, appHttps, wfHttps, appSize, wfSize }, null, 2));
