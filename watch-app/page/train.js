@@ -135,6 +135,21 @@ Page({
       click_func: () => this.pickV1('L'),
     })
 
+    this.state.widgets.btnRetrain = createWidget(widget.BUTTON, {
+      x: 96,
+      y: 300,
+      w: 288,
+      h: 64,
+      radius: 16,
+      normal_color: 0x0284c7,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 22,
+      text: '🔄 再訓練',
+      click_func: () => this.resetV1(),
+    })
+    this.state.widgets.btnRetrain.setProperty(prop.VISIBLE, false)
+
     createWidget(widget.BUTTON, {
       x: 150,
       y: 378,
@@ -159,11 +174,11 @@ Page({
         return false
       }
       if (key === KEY_UP) {
-        this.pickV1('H')
+        this.pickV1('H', true)
         return true
       }
       if (key === KEY_DOWN) {
-        this.pickV1('L')
+        this.pickV1('L', true)
         return true
       }
       return false
@@ -181,8 +196,11 @@ Page({
     this.state.v1Done = false
     this.state.widgets.v1Round.setProperty(prop.TEXT, '第 1/5 回合 · 命中 0 (需3中)')
     this.state.widgets.v1Log.setProperty(prop.TEXT, '按 UP 上段 / DOWN 下段攻擊！')
+    this.state.widgets.btnRetrain.setProperty(prop.VISIBLE, false)
     this.state.widgets.btnUp.setProperty(prop.TEXT, '▲ 上段 (UP)')
     this.state.widgets.btnDown.setProperty(prop.TEXT, '▼ 下段 (DN)')
+    this.state.widgets.btnUp.setProperty(prop.VISIBLE, true)
+    this.state.widgets.btnDown.setProperty(prop.VISIBLE, true)
     this.state.widgets.pet.setProperty(prop.MORE, {
       x: 176,
       y: 112,
@@ -192,7 +210,7 @@ Page({
     })
   },
 
-  pickV1(choice) {
+  pickV1(choice, fromKey = false) {
     if (this.state.v1Done) {
       this.resetV1()
       return
@@ -203,7 +221,6 @@ Page({
     this.state.v1Choices += choice
     if (hit) this.state.v1Hits += 1
 
-    vibe(hit ? 'light' : 'strong')
     this.state.widgets.pet.setProperty(prop.MORE, {
       x: 176,
       y: 112,
@@ -213,6 +230,7 @@ Page({
     })
 
     if (this.state.v1Choices.length < 5) {
+      vibe(fromKey ? 'double' : hit ? 'light' : 'strong')
       const nextR = this.state.v1Choices.length + 1
       this.state.widgets.v1Round.setProperty(
         prop.TEXT,
@@ -226,14 +244,15 @@ Page({
       this.state.v1Done = true
       const res = finishV1Training(st, this.state.v1Choices, Date.now())
       saveState(st)
-      vibe(res.success ? 'notify' : 'strong')
+      vibe(res.success ? 'notify' : fromKey ? 'double' : 'strong')
       this.state.widgets.v1Round.setProperty(
         prop.TEXT,
         `結果: 命中 ${res.hits}/5 · 努力 ${res.effortHearts}/4`
       )
       this.state.widgets.v1Log.setProperty(prop.TEXT, res.msg)
-      this.state.widgets.btnUp.setProperty(prop.TEXT, '🔄 再訓練')
-      this.state.widgets.btnDown.setProperty(prop.TEXT, '🔄 再訓練')
+      this.state.widgets.btnUp.setProperty(prop.VISIBLE, false)
+      this.state.widgets.btnDown.setProperty(prop.VISIBLE, false)
+      this.state.widgets.btnRetrain.setProperty(prop.VISIBLE, true)
     }
   },
 
@@ -362,8 +381,12 @@ Page({
 
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
-      if (key === KEY_SELECT || key === KEY_UP || key === KEY_DOWN) {
-        this.triggerV2Punch()
+      if (key === KEY_UP || key === KEY_DOWN) {
+        this.triggerV2Punch(true)
+        return true
+      }
+      if (key === KEY_SELECT) {
+        this.triggerV2Punch(false)
         return true
       }
       return false
@@ -408,8 +431,9 @@ Page({
     }, 55)
   },
 
-  triggerV2Punch() {
+  triggerV2Punch(fromKey = false) {
     if (this.state.v2Done) {
+      if (fromKey) vibe('double')
       this.startV2Meter()
       return
     }
@@ -422,7 +446,7 @@ Page({
     const st = getAppState()
     const res = finishV2Training(st, this.state.v2Pct, Date.now())
     saveState(st)
-    vibe(res.success ? 'notify' : 'strong')
+    vibe(res.success ? 'notify' : fromKey ? 'double' : 'strong')
     this.state.widgets.pet.setProperty(prop.MORE, {
       x: 176,
       y: 84,

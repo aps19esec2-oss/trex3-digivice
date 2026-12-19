@@ -7,6 +7,26 @@ import {
   LocalStorage as ShareLocalStorage,
   TypedStorage,
 } from '@zos/share-storage'
+import { getScene, SCENE_AOD } from '@zos/app'
+
+function makeSensor(Ctor) {
+  if (typeof Ctor !== 'function') return null
+  try {
+    return new Ctor()
+  } catch (_e) {
+    return null
+  }
+}
+
+function safeClose(fd) {
+  try {
+    closeSync({ fd })
+  } catch (_e) {
+    try {
+      closeSync(fd)
+    } catch (_e2) {}
+  }
+}
 
 const DIGIVICE_APP_ID = 2039801
 const SHARE_SCOPE = 'digivice-sync'
@@ -194,6 +214,7 @@ function fallbackSpeciesForSteps(steps) {
 
 WatchFace({
   onInit() {
+    this.isAodScene = false
     this.timeSensor = null
     this.stepSensor = null
     this.hrSensor = null
@@ -202,6 +223,14 @@ WatchFace({
     this.frame = 0
     this.syncTick = 0
     this.lastSyncSig = ''
+    this.syncDiag = ''
+    this.lastTodayHrCheckMs = 0
+    this.cachedTodayHr = 0
+    this.lastTopSteps = ''
+    this.lastTopHr = ''
+    this.lastBattText = ''
+    this.lastStepArcKey = ''
+    this.lastBattArcKey = ''
     this.paceX = 0
     this.paceDir = 1
     this.hopY = 0
@@ -211,10 +240,60 @@ WatchFace({
   },
 
   build() {
-    this.timeSensor = new Time()
-    this.stepSensor = new Step()
-    this.hrSensor = new HeartRate()
-    this.batterySensor = new Battery()
+    try {
+      this.isAodScene =
+        typeof getScene === 'function' &&
+        typeof SCENE_AOD !== 'undefined' &&
+        getScene() === SCENE_AOD
+    } catch (_e) {
+      this.isAodScene = false
+    }
+
+    this.timeSensor = makeSensor(Time)
+
+    // Separate lightweight AOD scene instance (OPR <= 10%, no health sensors or anim timer)
+    if (this.isAodScene) {
+      this.w.clockAod = []
+      for (let i = 0; i < 5; i += 1) {
+        const cw = i === 2 ? COLON_W : DIGIT_W
+        this.w.clockAod.push(
+          createWidget(widget.IMG, {
+            x: 100 + i * 44,
+            y: CLOCK_Y,
+            w: cw,
+            h: DIGIT_H,
+            src: i === 2 ? 'clock_aod/colon.png' : 'clock_aod/0.png',
+            show_level: AOD_SL,
+          })
+        )
+      }
+      this.w.petAod = createWidget(widget.IMG, {
+        x: 192,
+        y: 186,
+        w: 96,
+        h: 96,
+        src: 'aod/greymon.png',
+        show_level: AOD_SL,
+      })
+
+      this.onMinuteCb = () => {
+        this.updateClock()
+        this.refreshSync(false)
+      }
+      try {
+        if (this.timeSensor && typeof this.timeSensor.onPerMinute === 'function') {
+          this.timeSensor.onPerMinute(this.onMinuteCb)
+        }
+      } catch (_e) {}
+
+      this.refreshSync(true)
+      this.updateClock()
+      return
+    }
+
+    this.stepSensor = makeSensor(Step)
+    this.hrSensor = makeSensor(HeartRate)
+    this.batterySensor = makeSensor(Battery)
 
     // ===== NORMAL MODE BACKGROUND =====
     createWidget(widget.IMG, {
@@ -262,7 +341,7 @@ WatchFace({
       text_size: 21,
       align_h: align.RIGHT,
       align_v: align.CENTER_V,
-      text_style: text_style.NONE,
+      text_style: text_style.ELLIPSIS,
       text: '步 0',
       show_level: show_level.ONLY_NORMAL,
     })
@@ -276,7 +355,7 @@ WatchFace({
       text_size: 21,
       align_h: align.LEFT,
       align_v: align.CENTER_V,
-      text_style: text_style.NONE,
+      text_style: text_style.ELLIPSIS,
       text: '♥ --',
       show_level: show_level.ONLY_NORMAL,
     })
@@ -428,18 +507,32 @@ WatchFace({
       } catch (_e) {}
     })
 
-    // Sensor listeners
+    // Sensor listeners (individually guarded so one missing API cannot break the rest)
     this.onMinuteCb = () => this.updateClock()
     this.onStepCb = () => this.updateMetrics()
     this.onHrCb = () => this.updateMetrics()
     this.onBattCb = () => this.updateMetrics()
 
-    this.timeSensor.onPerMinute(this.onMinuteCb)
-    this.stepSensor.onChange(this.onStepCb)
     try {
-      this.hrSensor.onCurrentChange(this.onHrCb)
+      if (this.timeSensor && typeof this.timeSensor.onPerMinute === 'function') {
+        this.timeSensor.onPerMinute(this.onMinuteCb)
+      }
     } catch (_e) {}
-    this.batterySensor.onChange(this.onBattCb)
+    try {
+      if (this.stepSensor && typeof this.stepSensor.onChange === 'function') {
+        this.stepSensor.onChange(this.onStepCb)
+      }
+    } catch (_e) {}
+    try {
+      if (this.hrSensor && typeof this.hrSensor.onLastChange === 'function') {
+        this.hrSensor.onLastChange(this.onHrCb)
+      }
+    } catch (_e) {}
+    try {
+      if (this.batterySensor && typeof this.batterySensor.onChange === 'function') {
+        this.batterySensor.onChange(this.onBattCb)
+      }
+    } catch (_e) {}
 
     // Lifecycle delegate for resume/pause
     this.w.delegate = createWidget(widget.WIDGET_DELEGATE, {
@@ -462,42 +555,101 @@ WatchFace({
 
   readSharedState() {
     const candidates = []
-    const pushCand = (snap) => {
+    const diagParts = []
+    const pushCand = (snap, tag) => {
       if (snap && snap.speciesId && SPECIES_NAME_ZH[snap.speciesId]) {
-        candidates.push(snap)
+        candidates.push({ snap, tag })
+        return true
       }
+      return false
     }
 
-    // Channel 1 (Primary): @zos/fs openSync with target appId (API 3.0+)
+    // Channel 1a (Primary): @zos/fs openSync with options.appId (API 3.0+)
+    let fsGot = false
     try {
       if (
         typeof openSync === 'function' &&
         typeof readSync === 'function' &&
         typeof closeSync === 'function'
       ) {
-        const openOpt = {
+        const fd = openSync({
           path: SYNC_FILE,
+          flag: typeof O_RDONLY === 'number' ? O_RDONLY : 0,
           options: { appId: DIGIVICE_APP_ID },
-        }
-        if (typeof O_RDONLY === 'number') {
-          openOpt.flag = O_RDONLY
-        }
-        const fd = openSync(openOpt)
+        })
         if (typeof fd === 'number' && fd >= 0) {
           try {
             const buffer = new ArrayBuffer(2048)
-            const bytesRead = readSync({
-              fd,
-              buffer,
-              options: { offset: 0, length: 2048, position: 0 },
-            })
-            if (typeof bytesRead === 'number' && bytesRead > 0) {
-              const text = decodeUtf8(new Uint8Array(buffer), bytesRead)
-              pushCand(parseSyncJson(text))
+            const res = readSync({ fd, buffer })
+            if (!(typeof res === 'number' && res < 0)) {
+              const maxLen = typeof res === 'number' && res > 0 ? Math.min(res, 2048) : 2048
+              const text = decodeUtf8(new Uint8Array(buffer), maxLen)
+              fsGot = pushCand(parseSyncJson(text), 'F1')
+              diagParts.push(fsGot ? 'F1:ok' : `F1:p${text.length}`)
+            } else {
+              diagParts.push(`F1:r${res}`)
             }
           } finally {
+            safeClose(fd)
+          }
+        } else {
+          diagParts.push(`F1:${typeof fd === 'number' ? fd : 'n'}`)
+        }
+      } else {
+        diagParts.push('F1:na')
+      }
+    } catch (_e) {
+      diagParts.push('F1:err')
+    }
+
+    // Channel 1b: @zos/fs openSync with lowercase options.appid fallback
+    if (!fsGot) {
+      try {
+        if (
+          typeof openSync === 'function' &&
+          typeof readSync === 'function' &&
+          typeof closeSync === 'function'
+        ) {
+          const fd = openSync({
+            path: SYNC_FILE,
+            flag: typeof O_RDONLY === 'number' ? O_RDONLY : 0,
+            options: { appid: DIGIVICE_APP_ID },
+          })
+          if (typeof fd === 'number' && fd >= 0) {
             try {
-              closeSync({ fd })
+              const buffer = new ArrayBuffer(2048)
+              const res = readSync({ fd, buffer })
+              if (!(typeof res === 'number' && res < 0)) {
+                const maxLen = typeof res === 'number' && res > 0 ? Math.min(res, 2048) : 2048
+                const text = decodeUtf8(new Uint8Array(buffer), maxLen)
+                fsGot = pushCand(parseSyncJson(text), 'F1b')
+              }
+            } finally {
+              safeClose(fd)
+            }
+          }
+        }
+      } catch (_e) {}
+    }
+
+    // Channel 1c: Legacy hmFS.open with { appid }
+    try {
+      if (
+        typeof hmFS !== 'undefined' &&
+        typeof hmFS.open === 'function' &&
+        typeof hmFS.read === 'function'
+      ) {
+        const flag = typeof hmFS.O_RDONLY === 'number' ? hmFS.O_RDONLY : 0
+        const fh = hmFS.open(SYNC_FILE, flag, { appid: DIGIVICE_APP_ID })
+        if (typeof fh === 'number' && fh >= 0) {
+          try {
+            const buffer = new ArrayBuffer(2048)
+            hmFS.read(fh, buffer, 0, 2048)
+            const text = decodeUtf8(new Uint8Array(buffer), 2048)
+            pushCand(parseSyncJson(text), 'HF')
+          } finally {
+            try {
+              if (typeof hmFS.close === 'function') hmFS.close(fh)
             } catch (_e) {}
           }
         }
@@ -508,298 +660,467 @@ WatchFace({
     try {
       if (typeof ShareFileSystem === 'function') {
         const fs = new ShareFileSystem(DIGIVICE_APP_ID)
-        const text = fs.readFileSync({
-          path: SYNC_FILE,
-          options: { encoding: 'utf8' },
-        })
-        if (typeof text === 'string' && text.length > 0) {
-          pushCand(parseSyncJson(text))
+        let sfGot = false
+        try {
+          const data = fs.readFileSync({
+            path: SYNC_FILE,
+            options: { encoding: 'utf8' },
+          })
+          if (typeof data === 'string' && data.length > 0) {
+            sfGot = pushCand(parseSyncJson(data), 'SF')
+          } else if (data && typeof data.byteLength === 'number' && data.byteLength > 0) {
+            const text = decodeUtf8(new Uint8Array(data), data.byteLength)
+            sfGot = pushCand(parseSyncJson(text), 'SF')
+          }
+        } catch (_e) {}
+        if (!sfGot && typeof fs.openSync === 'function' && typeof fs.readSync === 'function') {
+          const fd = fs.openSync({ path: SYNC_FILE })
+          if (typeof fd === 'number' && fd >= 0) {
+            try {
+              const buffer = new ArrayBuffer(2048)
+              const res = fs.readSync({ fd, buffer })
+              if (!(typeof res === 'number' && res < 0)) {
+                const maxLen = typeof res === 'number' && res > 0 ? Math.min(res, 2048) : 2048
+                const text = decodeUtf8(new Uint8Array(buffer), maxLen)
+                sfGot = pushCand(parseSyncJson(text), 'SF')
+              }
+            } finally {
+              try {
+                fs.closeSync(fd)
+              } catch (_e) {}
+            }
+          }
         }
+        diagParts.push(sfGot ? 'SF:ok' : 'SF:0')
+      } else {
+        diagParts.push('SF:na')
       }
-    } catch (_e) {}
+    } catch (_e) {
+      diagParts.push('SF:err')
+    }
 
     // Channel 3 (Tertiary): @zos/share-storage LocalStorage (fresh instance avoids stale RAM cache)
     try {
       if (typeof ShareLocalStorage === 'function') {
         const store = new ShareLocalStorage(DIGIVICE_APP_ID, SHARE_LOCAL_FILE)
         if (!store.isExisted || store.isExisted()) {
-          const raw = store.getItem('snap', null)
-          if (raw) pushCand(normalizeSnapshot(raw))
+          let slGot = false
+          try {
+            const compact = store.getItem('compact', '')
+            if (typeof compact === 'string' && compact.length > 0) {
+              slGot = pushCand(parseSysPro(compact), 'SL') || slGot
+            }
+          } catch (_e) {}
+          try {
+            const jsonStr = store.getItem('snapJson', '')
+            if (typeof jsonStr === 'string' && jsonStr.length > 0) {
+              slGot = pushCand(parseSyncJson(jsonStr), 'SL') || slGot
+            }
+          } catch (_e) {}
+          try {
+            const raw = store.getItem('snap', null)
+            if (raw) {
+              slGot = pushCand(normalizeSnapshot(raw), 'SL') || slGot
+            }
+          } catch (_e) {}
+          diagParts.push(slGot ? 'SL:ok' : 'SL:0')
         }
       }
-    } catch (_e) {}
+    } catch (_e) {
+      diagParts.push('SL:err')
+    }
 
     // Channel 4 (Quaternary): @zos/share-storage TypedStorage (fresh instance)
     try {
       if (typeof TypedStorage === 'function') {
         const store = new TypedStorage(DIGIVICE_APP_ID, SHARE_SCOPE)
-        const jsonSnap = parseSyncJson(store.getString('snapJson', ''))
-        if (jsonSnap) {
-          pushCand(jsonSnap)
-        } else {
-          const speciesId = store.getString('speciesId', '')
-          if (speciesId) {
-            const upStr = store.getString('updatedAtStr', '0')
-            const updatedAt = Number(upStr) || store.getInt64('updatedAt', 0) || 0
-            pushCand(
-              normalizeSnapshot({
-                version: store.getInt('version', 1),
-                speciesId,
-                nameZh: store.getString('nameZh', ''),
-                stage: store.getInt('stage', 0),
-                hunger: store.getInt('hunger', 0),
-                strength: store.getInt('strength', 0),
-                dp: store.getInt('dp', 0),
-                maxDp: store.getInt('maxDp', 15),
-                poopCount: store.getInt('poopCount', 0),
-                isSick: store.getInt('isSick', 0),
-                isSleeping: store.getInt('isSleeping', 0),
-                isFrozen: store.getInt('isFrozen', 0),
-                hasAlert: store.getInt('hasAlert', 0),
-                winRate: store.getInt('winRate', 0),
-                zoneIndex: store.getInt('zoneIndex', 0),
-                zoneName: store.getString('zoneName', 'V1 A1'),
-                canJogress: store.getInt('canJogress', 0),
-                updatedAt,
-              })
-            )
+        let tsGot = false
+        try {
+          const compact = store.getString('compact', '')
+          if (typeof compact === 'string' && compact.length > 0) {
+            tsGot = pushCand(parseSysPro(compact), 'TS') || tsGot
           }
+        } catch (_e) {}
+        if (!tsGot) {
+          try {
+            const jsonSnap = parseSyncJson(store.getString('snapJson', ''))
+            if (jsonSnap) {
+              tsGot = pushCand(jsonSnap, 'TS') || tsGot
+            }
+          } catch (_e) {}
         }
+        if (!tsGot) {
+          try {
+            const speciesId = store.getString('speciesId', '')
+            if (speciesId) {
+              let updatedAt = 0
+              try {
+                updatedAt = Number(store.getString('updatedAtStr', '0')) || 0
+              } catch (_e) {}
+              if (!updatedAt) {
+                try {
+                  updatedAt = store.getInt64('updatedAt', 0) || 0
+                } catch (_e) {}
+              }
+              const getIntSafe = (k, d) => {
+                try {
+                  return store.getInt(k, d)
+                } catch (_e) {
+                  return d
+                }
+              }
+              const getStrSafe = (k, d) => {
+                try {
+                  return store.getString(k, d)
+                } catch (_e) {
+                  return d
+                }
+              }
+              tsGot = pushCand(
+                normalizeSnapshot({
+                  version: getIntSafe('version', 1),
+                  speciesId,
+                  nameZh: getStrSafe('nameZh', ''),
+                  stage: getIntSafe('stage', 0),
+                  hunger: getIntSafe('hunger', 0),
+                  strength: getIntSafe('strength', 0),
+                  dp: getIntSafe('dp', 0),
+                  maxDp: getIntSafe('maxDp', 15),
+                  poopCount: getIntSafe('poopCount', 0),
+                  isSick: getIntSafe('isSick', 0),
+                  isSleeping: getIntSafe('isSleeping', 0),
+                  isFrozen: getIntSafe('isFrozen', 0),
+                  hasAlert: getIntSafe('hasAlert', 0),
+                  winRate: getIntSafe('winRate', 0),
+                  zoneIndex: getIntSafe('zoneIndex', 0),
+                  zoneName: getStrSafe('zoneName', 'V1 A1'),
+                  canJogress: getIntSafe('canJogress', 0),
+                  updatedAt,
+                }),
+                'TS'
+              )
+            }
+          } catch (_e) {}
+        }
+        diagParts.push(tsGot ? 'TS:ok' : 'TS:0')
+      } else {
+        diagParts.push('TS:na')
       }
-    } catch (_e) {}
+    } catch (_e) {
+      diagParts.push('TS:err')
+    }
 
     // Channel 5 (Fallback): Legacy hmFS.SysProGetChars
     try {
       if (typeof hmFS !== 'undefined' && typeof hmFS.SysProGetChars === 'function') {
         const compact = hmFS.SysProGetChars(SYSPRO_KEY)
         if (typeof compact === 'string' && compact.length > 0) {
-          pushCand(parseSysPro(compact))
+          pushCand(parseSysPro(compact), 'SP')
         }
       }
     } catch (_e) {}
 
-    if (candidates.length === 0) return null
-    let best = candidates[0]
+    if (candidates.length === 0) {
+      this.syncDiag = diagParts.join(',')
+      return null
+    }
+    this.syncDiag = ''
+    let best = candidates[0].snap
     for (let i = 1; i < candidates.length; i += 1) {
-      if (candidates[i].updatedAt > best.updatedAt) {
-        best = candidates[i]
+      if (candidates[i].snap.updatedAt > best.updatedAt) {
+        best = candidates[i].snap
       }
     }
     return best
   },
 
   refreshSync(force = false) {
-    const steps = this.getSteps()
-    const nextData = this.readSharedState()
-    let sig = ''
-    let fb = null
-    if (nextData && nextData.speciesId) {
-      sig = [
-        'S',
-        nextData.speciesId,
-        nextData.version,
-        nextData.stage,
-        nextData.hunger,
-        nextData.strength,
-        nextData.dp,
-        nextData.maxDp,
-        nextData.poopCount,
-        nextData.isSick,
-        nextData.isSleeping,
-        nextData.isFrozen,
-        nextData.hasAlert,
-        nextData.winRate,
-        nextData.zoneName,
-        nextData.canJogress,
-        nextData.updatedAt,
-      ].join('|')
-    } else {
-      fb = fallbackSpeciesForSteps(steps)
-      sig = `F|${fb.speciesId}|${fb.stage}`
-    }
+    try {
+      const steps = this.isAodScene ? 0 : this.getSteps()
+      const nextData = this.readSharedState()
+      let sig = ''
+      let fb = null
+      if (nextData && nextData.speciesId) {
+        sig = [
+          'S',
+          nextData.speciesId,
+          nextData.version,
+          nextData.stage,
+          nextData.hunger,
+          nextData.strength,
+          nextData.dp,
+          nextData.maxDp,
+          nextData.poopCount,
+          nextData.isSick,
+          nextData.isSleeping,
+          nextData.isFrozen,
+          nextData.hasAlert,
+          nextData.winRate,
+          nextData.zoneName,
+          nextData.canJogress,
+          nextData.updatedAt,
+        ].join('|')
+      } else {
+        fb = fallbackSpeciesForSteps(steps)
+        sig = `F|${fb.speciesId}|${fb.stage}|${this.syncDiag}`
+      }
 
-    if (!force && sig === this.lastSyncSig) {
+      if (!force && sig === this.lastSyncSig) {
+        return false
+      }
+      this.lastSyncSig = sig
+      this.syncData = nextData
+
+      if (this.syncData && this.syncData.speciesId) {
+        this.activeSpeciesId = this.syncData.speciesId
+      } else if (fb) {
+        this.activeSpeciesId = fb.speciesId
+      }
+
+      // Always keep AOD outline sprite in sync
+      if (this.w.petAod) {
+        try {
+          this.w.petAod.setProperty(prop.MORE, {
+            x: 192,
+            y: 186,
+            w: 96,
+            h: 96,
+            src: `aod/${this.activeSpeciesId}.png`,
+          })
+        } catch (_e) {}
+      }
+
+      if (this.isAodScene) {
+        return true
+      }
+
+      if (this.syncData && this.syncData.speciesId) {
+        const stageTxt = STAGE_LABEL[this.syncData.stage] || ''
+        const h = this.syncData.hunger
+        const s = this.syncData.strength
+        this.w.petPill.setProperty(
+          prop.TEXT,
+          `V${this.syncData.version} ${this.syncData.nameZh}·${stageTxt} 飽${h}筋${s}`
+        )
+
+        if (this.syncData.isFrozen) {
+          this.w.alertIcon.setProperty(prop.MORE, {
+            x: 352,
+            y: 168,
+            w: 32,
+            h: 32,
+            src: 'icons/freeze_sm.png',
+          })
+          this.w.alertIcon.setProperty(prop.VISIBLE, true)
+        } else if (this.syncData.isSick) {
+          this.w.alertIcon.setProperty(prop.MORE, {
+            x: 352,
+            y: 168,
+            w: 32,
+            h: 32,
+            src: 'icons/sick_sm.png',
+          })
+          this.w.alertIcon.setProperty(prop.VISIBLE, true)
+        } else if (this.syncData.isSleeping) {
+          this.w.alertIcon.setProperty(prop.MORE, {
+            x: 352,
+            y: 168,
+            w: 32,
+            h: 32,
+            src: 'icons/zzz_sm.png',
+          })
+          this.w.alertIcon.setProperty(prop.VISIBLE, true)
+        } else if (this.syncData.hasAlert || this.syncData.canJogress) {
+          this.w.alertIcon.setProperty(prop.MORE, {
+            x: 352,
+            y: 168,
+            w: 32,
+            h: 32,
+            src: 'icons/alert_sm.png',
+          })
+          this.w.alertIcon.setProperty(prop.VISIBLE, true)
+        } else {
+          this.w.alertIcon.setProperty(prop.VISIBLE, false)
+        }
+
+        this.w.poopIcon.setProperty(prop.VISIBLE, this.syncData.poopCount > 0)
+
+        if (this.syncData.canJogress) {
+          this.w.zoneText.setProperty(prop.TEXT, '★ 可合體！Alter-S 啟動 ★')
+        } else if (this.syncData.isFrozen) {
+          this.w.zoneText.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 點擊解凍')
+        } else {
+          const dpTxt = this.syncData.maxDp > 0 ? `DP ${this.syncData.dp}/${this.syncData.maxDp}` : '孵化育成中'
+          this.w.zoneText.setProperty(
+            prop.TEXT,
+            `${this.syncData.zoneName} · ${dpTxt} · 勝${this.syncData.winRate}%`
+          )
+        }
+      } else {
+        this.w.petPill.setProperty(prop.TEXT, `${fb.nameZh} · ${STAGE_LABEL[fb.stage]}`)
+        this.w.alertIcon.setProperty(prop.VISIBLE, false)
+        this.w.poopIcon.setProperty(prop.VISIBLE, false)
+        const diagLabel = this.syncDiag ? `未同步(${this.syncDiag}) · ` : ''
+        this.w.zoneText.setProperty(prop.TEXT, `${diagLabel}點擊暴龍開啟App`)
+      }
+
+      this.renderPetFrame()
+      if (!force) {
+        this.updateMetrics()
+      }
+      return true
+    } catch (_e) {
       return false
     }
-    this.lastSyncSig = sig
-    this.syncData = nextData
-
-    if (this.syncData && this.syncData.speciesId) {
-      this.activeSpeciesId = this.syncData.speciesId
-      const stageTxt = STAGE_LABEL[this.syncData.stage] || ''
-      const h = this.syncData.hunger
-      const s = this.syncData.strength
-      this.w.petPill.setProperty(
-        prop.TEXT,
-        `V${this.syncData.version} ${this.syncData.nameZh}·${stageTxt} 飽${h}筋${s}`
-      )
-
-      if (this.syncData.isFrozen) {
-        this.w.alertIcon.setProperty(prop.MORE, {
-          x: 352,
-          y: 168,
-          w: 32,
-          h: 32,
-          src: 'icons/freeze_sm.png',
-        })
-        this.w.alertIcon.setProperty(prop.VISIBLE, true)
-      } else if (this.syncData.isSick) {
-        this.w.alertIcon.setProperty(prop.MORE, {
-          x: 352,
-          y: 168,
-          w: 32,
-          h: 32,
-          src: 'icons/sick_sm.png',
-        })
-        this.w.alertIcon.setProperty(prop.VISIBLE, true)
-      } else if (this.syncData.isSleeping) {
-        this.w.alertIcon.setProperty(prop.MORE, {
-          x: 352,
-          y: 168,
-          w: 32,
-          h: 32,
-          src: 'icons/zzz_sm.png',
-        })
-        this.w.alertIcon.setProperty(prop.VISIBLE, true)
-      } else if (this.syncData.hasAlert || this.syncData.canJogress) {
-        this.w.alertIcon.setProperty(prop.MORE, {
-          x: 352,
-          y: 168,
-          w: 32,
-          h: 32,
-          src: 'icons/alert_sm.png',
-        })
-        this.w.alertIcon.setProperty(prop.VISIBLE, true)
-      } else {
-        this.w.alertIcon.setProperty(prop.VISIBLE, false)
-      }
-
-      this.w.poopIcon.setProperty(prop.VISIBLE, this.syncData.poopCount > 0)
-
-      if (this.syncData.canJogress) {
-        this.w.zoneText.setProperty(prop.TEXT, '★ 可合體！Alter-S 啟動 ★')
-      } else if (this.syncData.isFrozen) {
-        this.w.zoneText.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 點擊解凍')
-      } else {
-        const dpTxt = this.syncData.maxDp > 0 ? `DP ${this.syncData.dp}/${this.syncData.maxDp}` : '孵化育成中'
-        this.w.zoneText.setProperty(
-          prop.TEXT,
-          `${this.syncData.zoneName} · ${dpTxt} · 勝${this.syncData.winRate}%`
-        )
-      }
-    } else {
-      this.activeSpeciesId = fb.speciesId
-      this.w.petPill.setProperty(prop.TEXT, `${fb.nameZh} · ${STAGE_LABEL[fb.stage]}`)
-      this.w.alertIcon.setProperty(prop.VISIBLE, false)
-      this.w.poopIcon.setProperty(prop.VISIBLE, false)
-      this.w.zoneText.setProperty(prop.TEXT, '點擊暴龍開啟 DMC Ver.1&2')
-    }
-
-    // Update AOD outline sprite to match current companion
-    this.w.petAod.setProperty(prop.MORE, {
-      x: 192,
-      y: 186,
-      w: 96,
-      h: 96,
-      src: `aod/${this.activeSpeciesId}.png`,
-    })
-    this.renderPetFrame()
-    if (!force) {
-      this.updateMetrics()
-    }
-    return true
   },
 
   getSteps() {
     try {
-      return Math.max(0, Math.floor(this.stepSensor.getCurrent() || 0))
+      if (!this.stepSensor || typeof this.stepSensor.getCurrent !== 'function') return 0
+      const val = Number(this.stepSensor.getCurrent())
+      return Number.isFinite(val) && val > 0 ? Math.floor(val) : 0
     } catch (_e) {
       return 0
     }
   },
 
-  getHr() {
+  getStepTarget() {
     try {
-      const cur = this.hrSensor.getCurrent()
-      if (cur > 0) return Math.floor(cur)
-      const last = this.hrSensor.getLast()
-      return last > 0 ? Math.floor(last) : 0
+      if (!this.stepSensor || typeof this.stepSensor.getTarget !== 'function') return 8000
+      const val = Number(this.stepSensor.getTarget())
+      return Number.isFinite(val) && val > 0 ? Math.max(1000, Math.floor(val)) : 8000
     } catch (_e) {
-      return 0
+      return 8000
+    }
+  },
+
+  getHr() {
+    if (!this.hrSensor) return 0
+    try {
+      if (typeof this.hrSensor.getLast === 'function') {
+        const last = Number(this.hrSensor.getLast())
+        if (Number.isFinite(last) && last > 0) return Math.floor(last)
+      }
+    } catch (_e) {}
+    try {
+      if (typeof this.hrSensor.getCurrent === 'function') {
+        const cur = Number(this.hrSensor.getCurrent())
+        if (Number.isFinite(cur) && cur > 0) return Math.floor(cur)
+      }
+    } catch (_e) {}
+    try {
+      const now = Date.now()
+      if (now - this.lastTodayHrCheckMs >= 60000 || this.lastTodayHrCheckMs === 0) {
+        this.lastTodayHrCheckMs = now
+        if (typeof this.hrSensor.getToday === 'function') {
+          const arr = this.hrSensor.getToday()
+          if (Array.isArray(arr) && arr.length > 0) {
+            let found = 0
+            for (let i = arr.length - 1; i >= 0; i -= 1) {
+              const v = Number(arr[i])
+              if (Number.isFinite(v) && v > 0) {
+                found = Math.floor(v)
+                break
+              }
+            }
+            this.cachedTodayHr = found
+          }
+        }
+      }
+      return this.cachedTodayHr > 0 ? this.cachedTodayHr : 0
+    } catch (_e) {
+      return this.cachedTodayHr > 0 ? this.cachedTodayHr : 0
     }
   },
 
   getBattery() {
     try {
-      return Math.max(0, Math.min(100, Math.floor(this.batterySensor.getCurrent() || 0)))
+      if (!this.batterySensor || typeof this.batterySensor.getCurrent !== 'function') return 0
+      const val = Number(this.batterySensor.getCurrent())
+      return Number.isFinite(val) ? Math.max(0, Math.min(100, Math.floor(val))) : 0
     } catch (_e) {
       return 0
     }
   },
 
   updateClock() {
-    const is12h = this.timeSensor.getHourFormat() === 0
-    const rawH = this.timeSensor.getFormatHour()
-    const hStr = is12h ? String(rawH) : String(rawH).padStart(2, '0')
-    const mStr = String(this.timeSensor.getMinutes()).padStart(2, '0')
-    const chars = [
-      hStr.length === 2 ? hStr[0] : null,
-      hStr.length === 2 ? hStr[1] : hStr[0],
-      ':',
-      mStr[0],
-      mStr[1],
-    ]
+    try {
+      if (!this.timeSensor) return
+      const is12h = this.timeSensor.getHourFormat() === 0
+      const rawH = this.timeSensor.getFormatHour()
+      const hStr = is12h ? String(rawH) : String(rawH).padStart(2, '0')
+      const mStr = String(this.timeSensor.getMinutes()).padStart(2, '0')
+      const chars = [
+        hStr.length === 2 ? hStr[0] : null,
+        hStr.length === 2 ? hStr[1] : hStr[0],
+        ':',
+        mStr[0],
+        mStr[1],
+      ]
 
-    let totalW = 0
-    let count = 0
-    for (let i = 0; i < chars.length; i += 1) {
-      if (chars[i] !== null) {
-        totalW += chars[i] === ':' ? COLON_W : DIGIT_W
-        count += 1
+      let totalW = 0
+      let count = 0
+      for (let i = 0; i < chars.length; i += 1) {
+        if (chars[i] !== null) {
+          totalW += chars[i] === ':' ? COLON_W : DIGIT_W
+          count += 1
+        }
       }
-    }
-    totalW += DIGIT_GAP * Math.max(0, count - 1)
-    let curX = Math.round((SCREEN_W - totalW) / 2)
+      totalW += DIGIT_GAP * Math.max(0, count - 1)
+      let curX = Math.round((SCREEN_W - totalW) / 2)
 
-    for (let i = 0; i < 5; i += 1) {
-      const ch = chars[i]
-      if (ch === null) {
-        this.w.clockNorm[i].setProperty(prop.VISIBLE, false)
-        this.w.clockAod[i].setProperty(prop.VISIBLE, false)
-      } else {
-        const w = ch === ':' ? COLON_W : DIGIT_W
-        const fname = ch === ':' ? 'colon.png' : `${ch}.png`
-        this.w.clockNorm[i].setProperty(prop.MORE, {
-          x: curX,
-          y: CLOCK_Y,
-          w,
-          h: DIGIT_H,
-          src: `clock/${fname}`,
-        })
-        this.w.clockNorm[i].setProperty(prop.VISIBLE, true)
-
-        this.w.clockAod[i].setProperty(prop.MORE, {
-          x: curX,
-          y: CLOCK_Y,
-          w,
-          h: DIGIT_H,
-          src: `clock_aod/${fname}`,
-        })
-        this.w.clockAod[i].setProperty(prop.VISIBLE, true)
-        curX += w + DIGIT_GAP
+      for (let i = 0; i < 5; i += 1) {
+        const ch = chars[i]
+        const normW = this.w.clockNorm && this.w.clockNorm[i]
+        const aodW = this.w.clockAod && this.w.clockAod[i]
+        if (ch === null) {
+          if (normW) normW.setProperty(prop.VISIBLE, false)
+          if (aodW) aodW.setProperty(prop.VISIBLE, false)
+        } else {
+          const w = ch === ':' ? COLON_W : DIGIT_W
+          const fname = ch === ':' ? 'colon.png' : `${ch}.png`
+          if (normW) {
+            normW.setProperty(prop.MORE, {
+              x: curX,
+              y: CLOCK_Y,
+              w,
+              h: DIGIT_H,
+              src: `clock/${fname}`,
+            })
+            normW.setProperty(prop.VISIBLE, true)
+          }
+          if (aodW) {
+            aodW.setProperty(prop.MORE, {
+              x: curX,
+              y: CLOCK_Y,
+              w,
+              h: DIGIT_H,
+              src: `clock_aod/${fname}`,
+            })
+            aodW.setProperty(prop.VISIBLE, true)
+          }
+          curX += w + DIGIT_GAP
+        }
       }
-    }
 
-    const mo = this.timeSensor.getMonth()
-    const da = this.timeSensor.getDay()
-    const wk = this.timeSensor.getWeek()
-    this.w.dateText.setProperty(prop.TEXT, `${mo}月${da}日  週${WEEK_ZH[wk] || ''}`)
+      if (this.w.dateText) {
+        const mo = this.timeSensor.getMonth()
+        const da = this.timeSensor.getDay()
+        const wk = this.timeSensor.getWeek()
+        this.w.dateText.setProperty(prop.TEXT, `${mo}月${da}日  週${WEEK_ZH[wk] || ''}`)
+      }
+    } catch (_e) {}
+
     this.refreshSync(false)
+    if (!this.isAodScene) {
+      this.updateMetrics()
+    }
   },
 
   updateMetrics() {
+    if (this.isAodScene) return
     const steps = this.getSteps()
-    const target = Math.max(1000, this.stepSensor.getTarget() || 8000)
+    const target = this.getStepTarget()
     const hr = this.getHr()
     const batt = this.getBattery()
 
@@ -808,53 +1129,92 @@ WatchFace({
       stepPct = Math.min(100, Math.round((this.syncData.dp / this.syncData.maxDp) * 100))
     }
 
-    this.w.stepArc.setProperty(prop.MORE, {
-      center_x: 240,
-      center_y: 240,
-      radius: 224,
-      start_angle: 222,
-      end_angle: 318,
-      line_width: 8,
-      color: this.syncData && this.syncData.isFrozen ? 0x60a5fa : 0x00e5ff,
-      level: stepPct,
-    })
+    const stepColor = this.syncData && this.syncData.isFrozen ? 0x60a5fa : 0x00e5ff
+    const stepArcKey = `${stepColor}|${stepPct}`
+    if (this.w.stepArc && stepArcKey !== this.lastStepArcKey) {
+      this.lastStepArcKey = stepArcKey
+      try {
+        this.w.stepArc.setProperty(prop.MORE, {
+          center_x: 240,
+          center_y: 240,
+          radius: 224,
+          start_angle: 222,
+          end_angle: 318,
+          line_width: 8,
+          color: stepColor,
+          level: stepPct,
+        })
+      } catch (_e) {}
+    }
 
-    this.w.battArc.setProperty(prop.MORE, {
-      center_x: 240,
-      center_y: 240,
-      radius: 224,
-      start_angle: 138,
-      end_angle: 42,
-      line_width: 8,
-      color: batt <= 20 ? 0xf43f5e : 0x4ade80,
-      level: batt,
-    })
+    const battColor = batt <= 20 ? 0xf43f5e : 0x4ade80
+    const battArcKey = `${battColor}|${batt}`
+    if (this.w.battArc && battArcKey !== this.lastBattArcKey) {
+      this.lastBattArcKey = battArcKey
+      try {
+        this.w.battArc.setProperty(prop.MORE, {
+          center_x: 240,
+          center_y: 240,
+          radius: 224,
+          start_angle: 138,
+          end_angle: 42,
+          line_width: 8,
+          color: battColor,
+          level: batt,
+        })
+      } catch (_e) {}
+    }
+
+    const stepsText = `步 ${steps}`
+    if (this.w.topSteps && stepsText !== this.lastTopSteps) {
+      this.lastTopSteps = stepsText
+      try {
+        this.w.topSteps.setProperty(prop.TEXT, stepsText)
+      } catch (_e) {}
+    }
 
     const hrStr = hr > 0 ? String(hr) : '--'
-    this.w.topSteps.setProperty(prop.TEXT, `步 ${steps}`)
-    this.w.topHr.setProperty(prop.TEXT, `♥ ${hrStr}`)
-    this.w.battText.setProperty(prop.TEXT, `電 ${batt}% · 輕觸暴龍進入育成`)
+    const hrText = `♥ ${hrStr}`
+    if (this.w.topHr && hrText !== this.lastTopHr) {
+      this.lastTopHr = hrText
+      try {
+        this.w.topHr.setProperty(prop.TEXT, hrText)
+      } catch (_e) {}
+    }
+
+    const battStr = `電 ${batt}% · 輕觸暴龍進入育成`
+    if (this.w.battText && battStr !== this.lastBattText) {
+      this.lastBattText = battStr
+      try {
+        this.w.battText.setProperty(prop.TEXT, battStr)
+      } catch (_e) {}
+    }
   },
 
   renderPetFrame() {
+    if (this.isAodScene || !this.w.petSprite) return
     const isFrozen = !!(this.syncData && this.syncData.isFrozen)
     const f = isFrozen ? 0 : this.frame
-    this.w.petSprite.setProperty(prop.MORE, {
-      x: PET_BASE_X + this.paceX,
-      y: PET_BASE_Y + this.hopY,
-      w: 128,
-      h: 128,
-      src: `sprites/${this.activeSpeciesId}_${f}.png`,
-    })
+    try {
+      this.w.petSprite.setProperty(prop.MORE, {
+        x: PET_BASE_X + this.paceX,
+        y: PET_BASE_Y + this.hopY,
+        w: 128,
+        h: 128,
+        src: `sprites/${this.activeSpeciesId}_${f}.png`,
+      })
+    } catch (_e) {}
   },
 
   startAnim() {
+    if (this.isAodScene) return
     this.stopAnim()
     this.animTimer = setInterval(() => {
       this.frame = this.frame === 0 ? 1 : 0
       this.syncTick = (this.syncTick + 1) % 4
       if (this.syncTick === 0) {
         this.refreshSync(false)
+        this.updateMetrics()
       }
       const isFrozen = !!(this.syncData && this.syncData.isFrozen)
       const isSleeping = !!(this.syncData && this.syncData.isSleeping)
@@ -891,10 +1251,24 @@ WatchFace({
   onDestroy() {
     this.stopAnim()
     try {
-      if (this.timeSensor && this.onMinuteCb) this.timeSensor.offPerMinute(this.onMinuteCb)
-      if (this.stepSensor && this.onStepCb) this.stepSensor.offChange(this.onStepCb)
-      if (this.hrSensor && this.onHrCb) this.hrSensor.offCurrentChange(this.onHrCb)
-      if (this.batterySensor && this.onBattCb) this.batterySensor.offChange(this.onBattCb)
+      if (this.timeSensor && this.onMinuteCb && typeof this.timeSensor.offPerMinute === 'function') {
+        this.timeSensor.offPerMinute(this.onMinuteCb)
+      }
+    } catch (_e) {}
+    try {
+      if (this.stepSensor && this.onStepCb && typeof this.stepSensor.offChange === 'function') {
+        this.stepSensor.offChange(this.onStepCb)
+      }
+    } catch (_e) {}
+    try {
+      if (this.hrSensor && this.onHrCb && typeof this.hrSensor.offLastChange === 'function') {
+        this.hrSensor.offLastChange(this.onHrCb)
+      }
+    } catch (_e) {}
+    try {
+      if (this.batterySensor && this.onBattCb && typeof this.batterySensor.offChange === 'function') {
+        this.batterySensor.offChange(this.onBattCb)
+      }
     } catch (_e) {}
   },
 })

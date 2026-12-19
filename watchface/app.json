@@ -5,14 +5,15 @@
     "appName": "T-Rex Digivice Face",
     "appType": "watchface",
     "version": {
-      "code": 6,
-      "name": "2.0.3"
+      "code": 7,
+      "name": "2.0.4"
     },
     "icon": "icon.png",
     "vender": "TRexDigivice",
     "description": "Amazfit T-Rex 3 Digital Monster COLOR Ver.1 & Ver.2 Watchface"
   },
   "permissions": [
+    "data:os.device.info",
     "data:user.hd.step",
     "data:user.hd.heart_rate",
     "device:os.local_storage"

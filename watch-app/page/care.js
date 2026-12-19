@@ -131,7 +131,13 @@ Page({
 
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
-      if (key === KEY_DOWN || key === KEY_SELECT) {
+      if (key === KEY_DOWN) {
+        this.state.statusPage = (this.state.statusPage + 1) % 4
+        vibe('double')
+        this.refreshStatus()
+        return true
+      }
+      if (key === KEY_SELECT) {
         this.state.statusPage = (this.state.statusPage + 1) % 4
         vibe('light')
         this.refreshStatus()
@@ -139,7 +145,7 @@ Page({
       }
       if (key === KEY_UP) {
         this.state.statusPage = (this.state.statusPage + 3) % 4
-        vibe('light')
+        vibe('double')
         this.refreshStatus()
         return true
       }
@@ -329,7 +335,7 @@ Page({
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP || key === KEY_DOWN) {
         this.state.cursor = this.state.cursor === 0 ? 1 : 0
-        vibe('light')
+        vibe('double')
         this.updateFeedCursor()
         return true
       }
@@ -506,13 +512,13 @@ Page({
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP) {
         this.state.cursor = (this.state.cursor + 3) % 4
-        vibe('light')
+        vibe('double')
         this.updateLightCursor()
         return true
       }
       if (key === KEY_DOWN) {
         this.state.cursor = (this.state.cursor + 1) % 4
-        vibe('light')
+        vibe('double')
         this.updateLightCursor()
         return true
       }
@@ -686,7 +692,7 @@ Page({
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP || key === KEY_DOWN) {
         this.state.cursor = this.state.cursor === 0 ? 1 : 0
-        vibe('light')
+        vibe('double')
         this.state.widgets.rebirthRing.setProperty(prop.MORE, {
           x: 74,
           y: this.state.cursor === 0 ? 170 : 258,

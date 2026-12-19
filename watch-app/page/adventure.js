@@ -184,11 +184,11 @@ Page({
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP) {
-        this.stepArea(-1)
+        this.stepArea(-1, 'double')
         return true
       }
       if (key === KEY_DOWN) {
-        this.stepArea(1)
+        this.stepArea(1, 'double')
         return true
       }
       if (key === KEY_SELECT) {
@@ -217,9 +217,9 @@ Page({
     this.render()
   },
 
-  stepArea(delta) {
+  stepArea(delta, vibeKind = 'light') {
     this.state.areaIdx = (this.state.areaIdx + delta + 8) % 8
-    vibe('light')
+    vibe(vibeKind)
     this.render()
   },
 

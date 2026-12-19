@@ -255,13 +255,13 @@ Page({
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP) {
         this.state.cursor = (this.state.cursor + ACTIONS.length - 1) % ACTIONS.length
-        vibe('light')
+        vibe('double')
         this.updateCursorUI()
         return true
       }
       if (key === KEY_DOWN) {
         this.state.cursor = (this.state.cursor + 1) % ACTIONS.length
-        vibe('light')
+        vibe('double')
         this.updateCursorUI()
         return true
       }

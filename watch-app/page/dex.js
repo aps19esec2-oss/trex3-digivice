@@ -267,11 +267,19 @@ Page({
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP) {
-        this.stepItem(-1)
+        if (this.state.tab === 'set') {
+          vibe('double')
+        } else {
+          this.stepItem(-1, 'double')
+        }
         return true
       }
       if (key === KEY_DOWN) {
-        this.stepItem(1)
+        if (this.state.tab === 'set') {
+          vibe('double')
+        } else {
+          this.stepItem(1, 'double')
+        }
         return true
       }
       if (key === KEY_SELECT) {
@@ -298,14 +306,14 @@ Page({
     this.render()
   },
 
-  stepItem(delta) {
+  stepItem(delta, vibeKind = 'light') {
     if (this.state.tab === 'dex') {
       this.state.dexIdx = (this.state.dexIdx + delta + DEX_SPECIES.length) % DEX_SPECIES.length
-      vibe('light')
+      vibe(vibeKind)
       this.render()
     } else if (this.state.tab === 'bg') {
       this.state.bgIdx = (this.state.bgIdx + delta + BG_ORDER.length) % BG_ORDER.length
-      vibe('light')
+      vibe(vibeKind)
       this.render()
     }
   },

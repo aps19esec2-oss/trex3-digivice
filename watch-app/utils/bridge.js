@@ -4,7 +4,9 @@ import {
   writeSync,
   writeFileSync,
   closeSync,
+  statSync,
   O_WRONLY,
+  O_RDWR,
   O_CREAT,
   O_TRUNC,
 } from '@zos/fs'
@@ -120,6 +122,16 @@ export function vibe(kind = 'light') {
       clearTimeout(_vibeTimer)
       _vibeTimer = null
     }
+    if (kind === 'double') {
+      _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_LIGHT })
+      _vibeTimer = setTimeout(() => {
+        _vibeTimer = null
+        try {
+          if (_vibrator) _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_LIGHT })
+        } catch (_e) {}
+      }, 180)
+      return
+    }
     if (kind === 'notify') {
       // Two crisp pulses instead of system 3-pulse notification pattern
       _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_STRONG })
@@ -142,11 +154,31 @@ export function publishWatchfaceSnapshot(state) {
   let snap = null
   let asciiJson = ''
   let filePayload = ''
+  let compact = ''
   try {
     snap = getWatchfaceSnapshot(state, nowMs)
     snap.updatedAt = nowMs
     asciiJson = toAsciiJson(snap)
     filePayload = `${asciiJson}\n`
+    compact = [
+      'v2',
+      nowMs,
+      snap.version,
+      snap.speciesId,
+      snap.stage,
+      snap.hunger,
+      snap.strength,
+      snap.dp,
+      snap.maxDp,
+      snap.poopCount,
+      snap.isSick,
+      snap.isSleeping,
+      snap.isFrozen,
+      snap.hasAlert,
+      snap.winRate,
+      snap.zoneIndex,
+      snap.canJogress,
+    ].join('|')
   } catch (_e) {
     return
   }
@@ -154,36 +186,56 @@ export function publishWatchfaceSnapshot(state) {
   // Channel 1 (Primary): @zos/fs persistent file in App 2039801 /data/digivice_sync.json
   try {
     let wrote = false
+    const buf = asciiToBuffer(filePayload)
+    if (typeof writeFileSync === 'function') {
+      try {
+        writeFileSync({
+          path: SYNC_FILE,
+          data: buf,
+        })
+        if (typeof statSync === 'function') {
+          const st = statSync({ path: SYNC_FILE })
+          wrote = !!(st && st.size > 0)
+        } else {
+          wrote = true
+        }
+      } catch (_e) {
+        wrote = false
+      }
+    }
     if (
+      !wrote &&
       typeof openSync === 'function' &&
       typeof writeSync === 'function' &&
       typeof closeSync === 'function' &&
-      typeof O_WRONLY === 'number' &&
       typeof O_CREAT === 'number' &&
       typeof O_TRUNC === 'number'
     ) {
-      const fd = openSync({
-        path: SYNC_FILE,
-        flag: O_WRONLY | O_CREAT | O_TRUNC,
-      })
-      if (typeof fd === 'number' && fd >= 0) {
-        try {
-          const buf = asciiToBuffer(filePayload)
-          writeSync({ fd, buffer: buf })
-          wrote = true
-        } finally {
+      const writeMode = typeof O_RDWR === 'number' ? O_RDWR : O_WRONLY
+      if (typeof writeMode === 'number') {
+        const fd = openSync({
+          path: SYNC_FILE,
+          flag: writeMode | O_CREAT | O_TRUNC,
+        })
+        if (typeof fd === 'number' && fd >= 0) {
           try {
-            closeSync({ fd })
-          } catch (_e) {}
+            writeSync({
+              fd,
+              buffer: buf,
+              options: { offset: 0, length: buf.byteLength },
+            })
+            wrote = true
+          } finally {
+            try {
+              closeSync({ fd })
+            } catch (_e) {
+              try {
+                closeSync(fd)
+              } catch (_e2) {}
+            }
+          }
         }
       }
-    }
-    if (!wrote && typeof writeFileSync === 'function') {
-      writeFileSync({
-        path: SYNC_FILE,
-        data: filePayload,
-        options: { encoding: 'utf8' },
-      })
     }
   } catch (_e) {}
 
@@ -191,7 +243,15 @@ export function publishWatchfaceSnapshot(state) {
   try {
     const sl = getShareLocal()
     if (sl) {
-      sl.setItem('snap', snap)
+      try {
+        sl.setItem('compact', compact)
+      } catch (_e) {}
+      try {
+        sl.setItem('snapJson', asciiJson)
+      } catch (_e) {}
+      try {
+        sl.setItem('snap', snap)
+      } catch (_e) {}
     }
   } catch (_e) {}
 
@@ -199,53 +259,45 @@ export function publishWatchfaceSnapshot(state) {
   try {
     const shared = getShared()
     if (shared) {
-      shared.putString('snapJson', asciiJson)
-      shared.putString('updatedAtStr', String(nowMs))
-      shared.putInt('version', snap.version)
-      shared.putString('speciesId', String(snap.speciesId))
-      shared.putString('nameZh', String(snap.nameZh))
-      shared.putInt('stage', snap.stage)
-      shared.putString('attr', String(snap.attr))
-      shared.putInt('hunger', snap.hunger)
-      shared.putInt('strength', snap.strength)
-      shared.putInt('dp', snap.dp)
-      shared.putInt('maxDp', snap.maxDp)
-      shared.putInt('poopCount', snap.poopCount)
-      shared.putInt('isSick', snap.isSick)
-      shared.putInt('isSleeping', snap.isSleeping)
-      shared.putInt('isFrozen', snap.isFrozen)
-      shared.putInt('hasAlert', snap.hasAlert)
-      shared.putInt('winRate', snap.winRate)
-      shared.putInt('zoneIndex', snap.zoneIndex)
-      shared.putString('zoneName', String(snap.zoneName))
-      shared.putString('selectedBg', String(snap.selectedBg))
-      shared.putInt('canJogress', snap.canJogress)
-      shared.putInt64('updatedAt', nowMs)
+      try {
+        shared.putString('compact', compact)
+      } catch (_e) {}
+      try {
+        shared.putString('updatedAtStr', String(nowMs))
+      } catch (_e) {}
+      try {
+        shared.putString('snapJson', asciiJson)
+      } catch (_e) {}
+      try {
+        shared.putInt('version', snap.version)
+        shared.putString('speciesId', String(snap.speciesId))
+        shared.putString('nameZh', String(snap.nameZh))
+        shared.putInt('stage', snap.stage)
+        shared.putString('attr', String(snap.attr))
+        shared.putInt('hunger', snap.hunger)
+        shared.putInt('strength', snap.strength)
+        shared.putInt('dp', snap.dp)
+        shared.putInt('maxDp', snap.maxDp)
+        shared.putInt('poopCount', snap.poopCount)
+        shared.putInt('isSick', snap.isSick)
+        shared.putInt('isSleeping', snap.isSleeping)
+        shared.putInt('isFrozen', snap.isFrozen)
+        shared.putInt('hasAlert', snap.hasAlert)
+        shared.putInt('winRate', snap.winRate)
+        shared.putInt('zoneIndex', snap.zoneIndex)
+        shared.putString('zoneName', String(snap.zoneName))
+        shared.putString('selectedBg', String(snap.selectedBg))
+        shared.putInt('canJogress', snap.canJogress)
+      } catch (_e) {}
+      try {
+        shared.putInt64('updatedAt', nowMs)
+      } catch (_e) {}
     }
   } catch (_e) {}
 
   // Channel 4 (Quaternary): Legacy hmFS.SysProSetChars fallback
   try {
     if (typeof hmFS !== 'undefined' && typeof hmFS.SysProSetChars === 'function') {
-      const compact = [
-        'v2',
-        nowMs,
-        snap.version,
-        snap.speciesId,
-        snap.stage,
-        snap.hunger,
-        snap.strength,
-        snap.dp,
-        snap.maxDp,
-        snap.poopCount,
-        snap.isSick,
-        snap.isSleeping,
-        snap.isFrozen,
-        snap.hasAlert,
-        snap.winRate,
-        snap.zoneIndex,
-        snap.canJogress,
-      ].join('|')
       hmFS.SysProSetChars(SYSPRO_KEY, compact)
     }
   } catch (_e) {}
