@@ -1,10 +1,163 @@
 import { createWidget, widget, prop, align, text_style, event, show_level } from '@zos/ui'
 import { Time, Step, HeartRate, Battery } from '@zos/sensor'
 import { launchApp } from '@zos/router'
-import { TypedStorage } from '@zos/share-storage'
+import * as zosFs from '@zos/fs'
+import * as shareStorage from '@zos/share-storage'
 
 const DIGIVICE_APP_ID = 2039801
 const SHARE_SCOPE = 'digivice-sync'
+const SHARE_LOCAL_FILE = 'digivice-share.json'
+const SYNC_FILE = 'digivice_sync.json'
+const SYSPRO_KEY = 'dv_sync_v2'
+
+const SPECIES_NAME_ZH = {
+  egg_v1: 'Ver.1 數碼蛋',
+  egg_v2: 'Ver.2 數碼蛋',
+  botamon: '黑球獸',
+  koromon: '滾球獸',
+  agumon: '亞古獸',
+  betamon: '比特獸',
+  greymon: '暴龍獸',
+  tyranomon: '巨龍獸',
+  devimon: '惡魔獸',
+  meramon: '火焰獸',
+  airdramon: '飛龍獸',
+  seadramon: '海龍獸',
+  numemon: '鼻涕獸',
+  metalgreymon_vi: '機械暴龍獸',
+  mamemon: '豆豆獸',
+  monzaemon: '熊仔獸',
+  blitzgreymon: '電光暴龍獸',
+  banchomamemon: '番長豆豆獸',
+  shinmonzaemon: '真熊仔獸',
+  punimon: '布尼獸',
+  tsunomon: '獨角獸',
+  gabumon: '加布獸',
+  elecmon: '艾力獸',
+  kabuterimon: '比多獸',
+  garurumon: '加魯魯獸',
+  angemon: '天使獸',
+  yukidarumon: '雪人獸',
+  birdramon: '巴多拉獸',
+  whamon: '巨鯨獸',
+  vegimon: '鼻屎獸',
+  skullgreymon: '喪屍暴龍獸',
+  metalmamemon: '金屬豆豆獸',
+  vademon: '宇宙腦魔獸',
+  skullmammon: '喪屍長毛象獸',
+  cresgarurumon: '偃月加魯魯獸',
+  ebemon: '外星獸',
+  omegamon_alters: '奧米加獸 Alter-S',
+}
+
+function decodeUtf8(u8, len) {
+  let out = ''
+  let i = 0
+  const end = Math.min(len, u8.length)
+  while (i < end) {
+    const c = u8[i++]
+    if (c === 0 || c === 10 || c === 13) break
+    if (c < 0x80) {
+      out += String.fromCharCode(c)
+    } else if ((c & 0xe0) === 0xc0 && i < end) {
+      const c2 = u8[i++] & 0x3f
+      out += String.fromCharCode(((c & 0x1f) << 6) | c2)
+    } else if ((c & 0xf0) === 0xe0 && i + 1 < end) {
+      const c2 = u8[i++] & 0x3f
+      const c3 = u8[i++] & 0x3f
+      out += String.fromCharCode(((c & 0x0f) << 12) | (c2 << 6) | c3)
+    } else if ((c & 0xf8) === 0xf0 && i + 2 < end) {
+      const c2 = u8[i++] & 0x3f
+      const c3 = u8[i++] & 0x3f
+      const c4 = u8[i++] & 0x3f
+      let cp = ((c & 0x07) << 18) | (c2 << 12) | (c3 << 6) | c4
+      cp -= 0x10000
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff))
+    }
+  }
+  return out
+}
+
+function toInt(val, def) {
+  const n = Number(val)
+  return Number.isFinite(n) ? Math.floor(n) : def
+}
+
+function normalizeSnapshot(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const speciesId = typeof raw.speciesId === 'string' ? raw.speciesId : ''
+  if (!speciesId || !SPECIES_NAME_ZH[speciesId]) return null
+  const version = toInt(raw.version, 1) === 2 ? 2 : 1
+  const zoneIndex = Math.max(0, toInt(raw.zoneIndex, 0))
+  const nameZh =
+    typeof raw.nameZh === 'string' && raw.nameZh.length > 0
+      ? raw.nameZh
+      : SPECIES_NAME_ZH[speciesId]
+  const zoneName =
+    typeof raw.zoneName === 'string' && raw.zoneName.length > 0
+      ? raw.zoneName
+      : `V${version} A${Math.min(8, zoneIndex + 1)}`
+  const updatedAtNum = Number(raw.updatedAt)
+  return {
+    version,
+    speciesId,
+    nameZh,
+    stage: Math.max(0, Math.min(7, toInt(raw.stage, 0))),
+    hunger: Math.max(0, toInt(raw.hunger, 0)),
+    strength: Math.max(0, toInt(raw.strength, 0)),
+    dp: Math.max(0, toInt(raw.dp, 0)),
+    maxDp: Math.max(0, toInt(raw.maxDp, 15)),
+    poopCount: Math.max(0, toInt(raw.poopCount, 0)),
+    isSick: toInt(raw.isSick, 0) ? 1 : 0,
+    isSleeping: toInt(raw.isSleeping, 0) ? 1 : 0,
+    isFrozen: toInt(raw.isFrozen, 0) ? 1 : 0,
+    hasAlert: toInt(raw.hasAlert, 0) ? 1 : 0,
+    winRate: Math.max(0, Math.min(100, toInt(raw.winRate, 0))),
+    zoneIndex,
+    zoneName,
+    canJogress: toInt(raw.canJogress, 0) ? 1 : 0,
+    updatedAt: Number.isFinite(updatedAtNum) && updatedAtNum > 0 ? updatedAtNum : 0,
+  }
+}
+
+function parseSyncJson(text) {
+  if (typeof text !== 'string' || !text) return null
+  const cutNull = text.indexOf('\0')
+  let clean = cutNull >= 0 ? text.slice(0, cutNull) : text
+  const cutNl = clean.indexOf('\n')
+  if (cutNl >= 0) clean = clean.slice(0, cutNl)
+  clean = clean.trim()
+  if (!clean) return null
+  try {
+    return normalizeSnapshot(JSON.parse(clean))
+  } catch (_e) {
+    return null
+  }
+}
+
+function parseSysPro(str) {
+  if (typeof str !== 'string' || !str) return null
+  const parts = str.split('|')
+  if (parts.length < 17 || parts[0] !== 'v2') return null
+  return normalizeSnapshot({
+    updatedAt: Number(parts[1]),
+    version: parts[2],
+    speciesId: parts[3],
+    stage: parts[4],
+    hunger: parts[5],
+    strength: parts[6],
+    dp: parts[7],
+    maxDp: parts[8],
+    poopCount: parts[9],
+    isSick: parts[10],
+    isSleeping: parts[11],
+    isFrozen: parts[12],
+    hasAlert: parts[13],
+    winRate: parts[14],
+    zoneIndex: parts[15],
+    canJogress: parts[16],
+  })
+}
 
 // Clock digit pixel dimensions (5x7 * cell 8 = 40x56, colon = 16x56)
 const DIGIT_W = 40
@@ -43,6 +196,8 @@ WatchFace({
     this.batterySensor = null
     this.animTimer = null
     this.frame = 0
+    this.syncTick = 0
+    this.lastSyncSig = ''
     this.paceX = 0
     this.paceDir = 1
     this.hopY = 0
@@ -283,9 +438,9 @@ WatchFace({
     this.batterySensor.onChange(this.onBattCb)
 
     // Lifecycle delegate for resume/pause
-    createWidget(widget.WIDGET_DELEGATE, {
+    this.w.delegate = createWidget(widget.WIDGET_DELEGATE, {
       resume_call: () => {
-        this.refreshSync()
+        this.refreshSync(true)
         this.updateClock()
         this.updateMetrics()
         this.startAnim()
@@ -295,43 +450,174 @@ WatchFace({
       },
     })
 
-    this.refreshSync()
+    this.refreshSync(true)
     this.updateClock()
     this.updateMetrics()
     this.startAnim()
   },
 
   readSharedState() {
-    try {
-      const store = new TypedStorage(DIGIVICE_APP_ID, SHARE_SCOPE)
-      const speciesId = store.getString('speciesId', '')
-      if (!speciesId) return null
-      return {
-        version: store.getInt('version', 1),
-        speciesId,
-        nameZh: store.getString('nameZh', ''),
-        stage: store.getInt('stage', 0),
-        hunger: store.getInt('hunger', 0),
-        strength: store.getInt('strength', 0),
-        dp: store.getInt('dp', 0),
-        maxDp: store.getInt('maxDp', 15),
-        poopCount: store.getInt('poopCount', 0),
-        isSick: store.getInt('isSick', 0),
-        isSleeping: store.getInt('isSleeping', 0),
-        isFrozen: store.getInt('isFrozen', 0),
-        hasAlert: store.getInt('hasAlert', 0),
-        winRate: store.getInt('winRate', 0),
-        zoneName: store.getString('zoneName', 'V1 A1'),
-        canJogress: store.getInt('canJogress', 0),
+    const candidates = []
+    const pushCand = (snap) => {
+      if (snap && snap.speciesId && SPECIES_NAME_ZH[snap.speciesId]) {
+        candidates.push(snap)
       }
-    } catch (_e) {
-      return null
     }
+
+    // Channel 1 (Primary): @zos/fs openSync with target appId (API 3.0+)
+    try {
+      if (
+        typeof zosFs.openSync === 'function' &&
+        typeof zosFs.readSync === 'function' &&
+        typeof zosFs.closeSync === 'function'
+      ) {
+        const flag = typeof zosFs.O_RDONLY === 'number' ? zosFs.O_RDONLY : 0
+        const fd = zosFs.openSync({
+          path: SYNC_FILE,
+          flag,
+          options: { appId: DIGIVICE_APP_ID },
+        })
+        if (typeof fd === 'number' && fd >= 0) {
+          try {
+            const buffer = new ArrayBuffer(2048)
+            const bytesRead = zosFs.readSync({
+              fd,
+              buffer,
+              options: { offset: 0, length: 2048, position: 0 },
+            })
+            if (typeof bytesRead === 'number' && bytesRead > 0) {
+              const text = decodeUtf8(new Uint8Array(buffer), bytesRead)
+              pushCand(parseSyncJson(text))
+            }
+          } finally {
+            try {
+              zosFs.closeSync({ fd })
+            } catch (_e) {}
+          }
+        }
+      }
+    } catch (_e) {}
+
+    // Channel 2 (Secondary): @zos/share-storage FileSystem
+    try {
+      if (typeof shareStorage.FileSystem === 'function') {
+        const fs = new shareStorage.FileSystem(DIGIVICE_APP_ID)
+        const text = fs.readFileSync({
+          path: SYNC_FILE,
+          options: { encoding: 'utf8' },
+        })
+        if (typeof text === 'string' && text.length > 0) {
+          pushCand(parseSyncJson(text))
+        }
+      }
+    } catch (_e) {}
+
+    // Channel 3 (Tertiary): @zos/share-storage LocalStorage (fresh instance avoids stale RAM cache)
+    try {
+      if (typeof shareStorage.LocalStorage === 'function') {
+        const store = new shareStorage.LocalStorage(DIGIVICE_APP_ID, SHARE_LOCAL_FILE)
+        if (!store.isExisted || store.isExisted()) {
+          const raw = store.getItem('snap', null)
+          if (raw) pushCand(normalizeSnapshot(raw))
+        }
+      }
+    } catch (_e) {}
+
+    // Channel 4 (Quaternary): @zos/share-storage TypedStorage (fresh instance)
+    try {
+      if (typeof shareStorage.TypedStorage === 'function') {
+        const store = new shareStorage.TypedStorage(DIGIVICE_APP_ID, SHARE_SCOPE)
+        const jsonSnap = parseSyncJson(store.getString('snapJson', ''))
+        if (jsonSnap) {
+          pushCand(jsonSnap)
+        } else {
+          const speciesId = store.getString('speciesId', '')
+          if (speciesId) {
+            const upStr = store.getString('updatedAtStr', '0')
+            const updatedAt = Number(upStr) || store.getInt64('updatedAt', 0) || 0
+            pushCand(
+              normalizeSnapshot({
+                version: store.getInt('version', 1),
+                speciesId,
+                nameZh: store.getString('nameZh', ''),
+                stage: store.getInt('stage', 0),
+                hunger: store.getInt('hunger', 0),
+                strength: store.getInt('strength', 0),
+                dp: store.getInt('dp', 0),
+                maxDp: store.getInt('maxDp', 15),
+                poopCount: store.getInt('poopCount', 0),
+                isSick: store.getInt('isSick', 0),
+                isSleeping: store.getInt('isSleeping', 0),
+                isFrozen: store.getInt('isFrozen', 0),
+                hasAlert: store.getInt('hasAlert', 0),
+                winRate: store.getInt('winRate', 0),
+                zoneIndex: store.getInt('zoneIndex', 0),
+                zoneName: store.getString('zoneName', 'V1 A1'),
+                canJogress: store.getInt('canJogress', 0),
+                updatedAt,
+              })
+            )
+          }
+        }
+      }
+    } catch (_e) {}
+
+    // Channel 5 (Fallback): Legacy hmFS.SysProGetChars
+    try {
+      if (typeof hmFS !== 'undefined' && typeof hmFS.SysProGetChars === 'function') {
+        const compact = hmFS.SysProGetChars(SYSPRO_KEY)
+        if (typeof compact === 'string' && compact.length > 0) {
+          pushCand(parseSysPro(compact))
+        }
+      }
+    } catch (_e) {}
+
+    if (candidates.length === 0) return null
+    let best = candidates[0]
+    for (let i = 1; i < candidates.length; i += 1) {
+      if (candidates[i].updatedAt > best.updatedAt) {
+        best = candidates[i]
+      }
+    }
+    return best
   },
 
-  refreshSync() {
+  refreshSync(force = false) {
     const steps = this.getSteps()
-    this.syncData = this.readSharedState()
+    const nextData = this.readSharedState()
+    let sig = ''
+    let fb = null
+    if (nextData && nextData.speciesId) {
+      sig = [
+        'S',
+        nextData.speciesId,
+        nextData.version,
+        nextData.stage,
+        nextData.hunger,
+        nextData.strength,
+        nextData.dp,
+        nextData.maxDp,
+        nextData.poopCount,
+        nextData.isSick,
+        nextData.isSleeping,
+        nextData.isFrozen,
+        nextData.hasAlert,
+        nextData.winRate,
+        nextData.zoneName,
+        nextData.canJogress,
+        nextData.updatedAt,
+      ].join('|')
+    } else {
+      fb = fallbackSpeciesForSteps(steps)
+      sig = `F|${fb.speciesId}|${fb.stage}`
+    }
+
+    if (!force && sig === this.lastSyncSig) {
+      return false
+    }
+    this.lastSyncSig = sig
+    this.syncData = nextData
+
     if (this.syncData && this.syncData.speciesId) {
       this.activeSpeciesId = this.syncData.speciesId
       const stageTxt = STAGE_LABEL[this.syncData.stage] || ''
@@ -396,7 +682,6 @@ WatchFace({
         )
       }
     } else {
-      const fb = fallbackSpeciesForSteps(steps)
       this.activeSpeciesId = fb.speciesId
       this.w.petPill.setProperty(prop.TEXT, `${fb.nameZh} · ${STAGE_LABEL[fb.stage]}`)
       this.w.alertIcon.setProperty(prop.VISIBLE, false)
@@ -413,6 +698,10 @@ WatchFace({
       src: `aod/${this.activeSpeciesId}.png`,
     })
     this.renderPetFrame()
+    if (!force) {
+      this.updateMetrics()
+    }
+    return true
   },
 
   getSteps() {
@@ -499,6 +788,7 @@ WatchFace({
     const da = this.timeSensor.getDay()
     const wk = this.timeSensor.getWeek()
     this.w.dateText.setProperty(prop.TEXT, `${mo}月${da}日  週${WEEK_ZH[wk] || ''}`)
+    this.refreshSync(false)
   },
 
   updateMetrics() {
@@ -556,6 +846,10 @@ WatchFace({
     this.stopAnim()
     this.animTimer = setInterval(() => {
       this.frame = this.frame === 0 ? 1 : 0
+      this.syncTick = (this.syncTick + 1) % 4
+      if (this.syncTick === 0) {
+        this.refreshSync(false)
+      }
       const isFrozen = !!(this.syncData && this.syncData.isFrozen)
       const isSleeping = !!(this.syncData && this.syncData.isSleeping)
       const isEgg = !!(this.syncData && this.syncData.stage === 0)

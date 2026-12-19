@@ -5,8 +5,8 @@
     "appName": "T-Rex Digivice",
     "appType": "app",
     "version": {
-      "code": 4,
-      "name": "2.0.1"
+      "code": 5,
+      "name": "2.0.2"
     },
     "icon": "icon.png",
     "vender": "TRexDigivice",

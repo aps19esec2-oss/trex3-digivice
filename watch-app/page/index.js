@@ -50,6 +50,7 @@ Page({
     timeSensor: null,
     widgets: {},
     keyHandler: null,
+    lastPublishedSpeciesId: '',
   },
 
   build() {
@@ -57,6 +58,7 @@ Page({
     const appState = getAppState()
     tickTime(appState, Date.now(), readWatchSteps())
     saveState(appState)
+    this.state.lastPublishedSpeciesId = appState.active.speciesId
 
     // Circular AMOLED black shell frame
     createWidget(widget.IMG, {
@@ -376,10 +378,11 @@ Page({
     const st = getAppState()
     const pet = st.active
 
+    let shouldSave = false
     if (this.state.tickCounter % 5 === 0) {
       const events = tickTime(st, Date.now(), readWatchSteps())
       if (events && events.length > 0) {
-        saveState(st)
+        shouldSave = true
         const ev = events[events.length - 1]
         if (ev.type === 'hatch' || ev.type === 'evolve') {
           vibe('notify')
@@ -396,6 +399,13 @@ Page({
           this.showToast(`⚠️ 失誤：${ev.reason}`, 5)
         }
       }
+    }
+    if (pet.speciesId !== this.state.lastPublishedSpeciesId || this.state.tickCounter % 15 === 0) {
+      shouldSave = true
+    }
+    if (shouldSave) {
+      saveState(st)
+      this.state.lastPublishedSpeciesId = pet.speciesId
     }
 
     if (!pet.isDead && !pet.isFrozen && !pet.isSleeping && pet.stage > STAGE.EGG) {
@@ -540,6 +550,11 @@ Page({
   },
 
   onDestroy() {
+    try {
+      const st = getAppState()
+      tickTime(st, Date.now(), readWatchSteps())
+      saveState(st)
+    } catch (_e) {}
     if (this.state.timerId !== null) {
       clearInterval(this.state.timerId)
       this.state.timerId = null

@@ -1,4 +1,5 @@
-import { LocalStorage, ShareTypedStorage } from '@zos/storage'
+import * as zosStorage from '@zos/storage'
+import * as zosFs from '@zos/fs'
 import {
   Step,
   HeartRate,
@@ -15,8 +16,12 @@ import {
 
 const STORAGE_KEY = 'digivice_state_v2'
 const SHARE_SCOPE = 'digivice-sync'
+const SHARE_LOCAL_FILE = 'digivice-share.json'
+const SYNC_FILE = 'digivice_sync.json'
+const SYSPRO_KEY = 'dv_sync_v2'
 
 let _storage = null
+let _shareLocal = null
 let _shared = null
 let _stepSensor = null
 let _hrSensor = null
@@ -26,7 +31,9 @@ let _vibeTimer = null
 function getStorage() {
   if (!_storage) {
     try {
-      _storage = new LocalStorage()
+      if (typeof zosStorage.LocalStorage === 'function') {
+        _storage = new zosStorage.LocalStorage()
+      }
     } catch (_e) {
       _storage = null
     }
@@ -34,15 +41,45 @@ function getStorage() {
   return _storage
 }
 
+function getShareLocal() {
+  if (!_shareLocal) {
+    try {
+      if (typeof zosStorage.ShareLocalStorage === 'function') {
+        _shareLocal = new zosStorage.ShareLocalStorage(SHARE_LOCAL_FILE)
+      }
+    } catch (_e) {
+      _shareLocal = null
+    }
+  }
+  return _shareLocal
+}
+
 function getShared() {
   if (!_shared) {
     try {
-      _shared = new ShareTypedStorage(SHARE_SCOPE)
+      if (typeof zosStorage.ShareTypedStorage === 'function') {
+        _shared = new zosStorage.ShareTypedStorage(SHARE_SCOPE)
+      }
     } catch (_e) {
       _shared = null
     }
   }
   return _shared
+}
+
+function toAsciiJson(obj) {
+  return JSON.stringify(obj).replace(/[\u007f-\uffff]/g, (ch) => {
+    return '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')
+  })
+}
+
+function asciiToBuffer(str) {
+  const buf = new ArrayBuffer(str.length)
+  const u8 = new Uint8Array(buf)
+  for (let i = 0; i < str.length; i += 1) {
+    u8[i] = str.charCodeAt(i) & 0x7f
+  }
+  return buf
 }
 
 export function readWatchSteps() {
@@ -92,30 +129,114 @@ export function vibe(kind = 'light') {
 }
 
 export function publishWatchfaceSnapshot(state) {
-  const shared = getShared()
-  if (!shared || !state) return
+  if (!state) return
+  const nowMs = Date.now()
+  let snap = null
+  let asciiJson = ''
+  let filePayload = ''
   try {
-    const snap = getWatchfaceSnapshot(state, Date.now())
-    shared.putInt('version', snap.version)
-    shared.putString('speciesId', String(snap.speciesId))
-    shared.putString('nameZh', String(snap.nameZh))
-    shared.putInt('stage', snap.stage)
-    shared.putString('attr', String(snap.attr))
-    shared.putInt('hunger', snap.hunger)
-    shared.putInt('strength', snap.strength)
-    shared.putInt('dp', snap.dp)
-    shared.putInt('maxDp', snap.maxDp)
-    shared.putInt('poopCount', snap.poopCount)
-    shared.putInt('isSick', snap.isSick)
-    shared.putInt('isSleeping', snap.isSleeping)
-    shared.putInt('isFrozen', snap.isFrozen)
-    shared.putInt('hasAlert', snap.hasAlert)
-    shared.putInt('winRate', snap.winRate)
-    shared.putInt('zoneIndex', snap.zoneIndex)
-    shared.putString('zoneName', String(snap.zoneName))
-    shared.putString('selectedBg', String(snap.selectedBg))
-    shared.putInt('canJogress', snap.canJogress)
-    shared.putInt64('updatedAt', Date.now())
+    snap = {
+      ...getWatchfaceSnapshot(state, nowMs),
+      updatedAt: nowMs,
+    }
+    asciiJson = toAsciiJson(snap)
+    filePayload = `${asciiJson}\n`
+  } catch (_e) {
+    return
+  }
+
+  // Channel 1 (Primary): @zos/fs persistent file in App 2039801 /data/digivice_sync.json
+  try {
+    let wrote = false
+    if (
+      typeof zosFs.openSync === 'function' &&
+      typeof zosFs.writeSync === 'function' &&
+      typeof zosFs.closeSync === 'function'
+    ) {
+      const flag = (zosFs.O_WRONLY || 1) | (zosFs.O_CREAT || 64) | (zosFs.O_TRUNC || 512)
+      const fd = zosFs.openSync({ path: SYNC_FILE, flag })
+      if (typeof fd === 'number' && fd >= 0) {
+        try {
+          const buf = asciiToBuffer(filePayload)
+          zosFs.writeSync({ fd, buffer: buf })
+          wrote = true
+        } finally {
+          try {
+            zosFs.closeSync({ fd })
+          } catch (_e) {}
+        }
+      }
+    }
+    if (!wrote && typeof zosFs.writeFileSync === 'function') {
+      zosFs.writeFileSync({
+        path: SYNC_FILE,
+        data: filePayload,
+        options: { encoding: 'utf8' },
+      })
+    }
+  } catch (_e) {}
+
+  // Channel 2 (Secondary): @zos/storage ShareLocalStorage
+  try {
+    const sl = getShareLocal()
+    if (sl) {
+      sl.setItem('snap', snap)
+    }
+  } catch (_e) {}
+
+  // Channel 3 (Tertiary): @zos/storage ShareTypedStorage
+  try {
+    const shared = getShared()
+    if (shared) {
+      shared.putString('snapJson', asciiJson)
+      shared.putString('updatedAtStr', String(nowMs))
+      shared.putInt('version', snap.version)
+      shared.putString('speciesId', String(snap.speciesId))
+      shared.putString('nameZh', String(snap.nameZh))
+      shared.putInt('stage', snap.stage)
+      shared.putString('attr', String(snap.attr))
+      shared.putInt('hunger', snap.hunger)
+      shared.putInt('strength', snap.strength)
+      shared.putInt('dp', snap.dp)
+      shared.putInt('maxDp', snap.maxDp)
+      shared.putInt('poopCount', snap.poopCount)
+      shared.putInt('isSick', snap.isSick)
+      shared.putInt('isSleeping', snap.isSleeping)
+      shared.putInt('isFrozen', snap.isFrozen)
+      shared.putInt('hasAlert', snap.hasAlert)
+      shared.putInt('winRate', snap.winRate)
+      shared.putInt('zoneIndex', snap.zoneIndex)
+      shared.putString('zoneName', String(snap.zoneName))
+      shared.putString('selectedBg', String(snap.selectedBg))
+      shared.putInt('canJogress', snap.canJogress)
+      shared.putInt64('updatedAt', nowMs)
+    }
+  } catch (_e) {}
+
+  // Channel 4 (Quaternary): Legacy hmFS.SysProSetChars fallback
+  try {
+    if (typeof hmFS !== 'undefined' && typeof hmFS.SysProSetChars === 'function') {
+      const compact = [
+        'v2',
+        nowMs,
+        snap.version,
+        snap.speciesId,
+        snap.stage,
+        snap.hunger,
+        snap.strength,
+        snap.dp,
+        snap.maxDp,
+        snap.poopCount,
+        snap.isSick,
+        snap.isSleeping,
+        snap.isFrozen,
+        snap.hasAlert,
+        snap.winRate,
+        snap.zoneIndex,
+        snap.canJogress,
+      ].join('|')
+      hmFS.SysProSetChars(SYSPRO_KEY, compact)
+    }
   } catch (_e) {}
 }
 
