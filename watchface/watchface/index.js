@@ -23,7 +23,7 @@ const AOD_SL =
 function fallbackSpeciesForSteps(steps) {
   if (steps >= 12000) return { speciesId: 'omegamon_alters', nameZh: '奧米加獸Alter-S', stage: 7 }
   if (steps >= 9000) return { speciesId: 'blitzgreymon', nameZh: '電光暴龍獸', stage: 6 }
-  if (steps >= 6000) return { speciesId: 'metalgreymon_v1', nameZh: '機械暴龍獸', stage: 5 }
+  if (steps >= 6000) return { speciesId: 'metalgreymon_vi', nameZh: '機械暴龍獸', stage: 5 }
   if (steps >= 3000) return { speciesId: 'greymon', nameZh: '暴龍獸', stage: 4 }
   if (steps >= 500) return { speciesId: 'agumon', nameZh: '亞古獸', stage: 3 }
   return { speciesId: 'koromon', nameZh: '滾球獸', stage: 2 }
