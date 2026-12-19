@@ -1,0 +1,5 @@
+node_modules/
+watch-app/dist/
+watchface/dist/
+scripts/sprites.json
+.DS_Store

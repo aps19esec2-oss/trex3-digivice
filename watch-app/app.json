@@ -1,0 +1,59 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 2039801,
+    "appName": "T-Rex 暴龍機",
+    "appType": "app",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "TRexDigivice",
+    "description": "Amazfit T-Rex 3 彩屏暴龍機 (DMC V-Pet + D-2 計步冒險)"
+  },
+  "permissions": [
+    "data:user.hd.step",
+    "data:user.hd.heart_rate",
+    "device:os.accelerometer"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "4.0.0",
+      "minVersion": "3.0.0"
+    }
+  },
+  "targets": {
+    "trex3": {
+      "module": {
+        "page": {
+          "pages": [
+            "page/index",
+            "page/care",
+            "page/train",
+            "page/adventure",
+            "page/battle",
+            "page/dex"
+          ]
+        }
+      },
+      "platforms": [
+        { "name": "Amazfit T-Rex 3 CN", "deviceSource": 8716544 },
+        { "name": "Amazfit T-Rex 3", "deviceSource": 8716545 },
+        { "name": "Amazfit T-Rex 3 W", "deviceSource": 8716547 },
+        { "name": "Amazfit T-Rex 3 Pro 48 CN", "deviceSource": 10551552 },
+        { "name": "Amazfit T-Rex 3 Pro 48", "deviceSource": 10551553 },
+        { "name": "Amazfit T-Rex 3 Pro 48 W", "deviceSource": 10551555 }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": {
+    "zh-HK": { "appName": "T-Rex 暴龍機" },
+    "zh-TW": { "appName": "T-Rex 暴龍機" },
+    "zh-CN": { "appName": "T-Rex 暴龙机" },
+    "en-US": { "appName": "T-Rex Digivice" }
+  },
+  "defaultLanguage": "zh-TW"
+}

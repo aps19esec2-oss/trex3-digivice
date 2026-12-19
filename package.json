@@ -1,0 +1,20 @@
+{
+  "name": "trex3-digivice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Amazfit T-Rex 3 彩屏暴龍機 (Zepp OS Mini Program + Interactive Watchface + Web Simulator)",
+  "scripts": {
+    "sync:shared": "node scripts/sync_shared.mjs",
+    "assets": "node scripts/export_sprites.mjs && python3 scripts/generate_assets.py",
+    "test": "node scripts/test_engine.mjs",
+    "sim": "node scripts/build_simulator.mjs",
+    "build:app": "npm run sync:shared && cd watch-app && npx zeus build --target \"Amazfit T-Rex 3\"",
+    "build:wf": "cd watchface && npx zeus build --target \"Amazfit T-Rex 3\"",
+    "build": "npm run assets && npm run sync:shared && npm test && npm run sim"
+  },
+  "devDependencies": {
+    "@zeppos/zeus-cli": "^1.10.3",
+    "qrcode": "^1.5.4"
+  }
+}

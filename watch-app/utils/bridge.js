@@ -1,0 +1,154 @@
+import { LocalStorage, ShareTypedStorage } from '@zos/storage'
+import {
+  Step,
+  HeartRate,
+  Vibrator,
+  VIBRATOR_SCENE_SHORT_LIGHT,
+  VIBRATOR_SCENE_SHORT_STRONG,
+  VIBRATOR_SCENE_NOTIFICATION,
+} from '@zos/sensor'
+import {
+  createInitialState,
+  hydrateState,
+  applyOfflineTime,
+  getWatchfaceSnapshot,
+} from './engine'
+
+const STORAGE_KEY = 'digivice_state_v1'
+const SHARE_SCOPE = 'digivice-sync'
+
+let _storage = null
+let _shared = null
+let _stepSensor = null
+let _hrSensor = null
+let _vibrator = null
+
+function getStorage() {
+  if (!_storage) {
+    try {
+      _storage = new LocalStorage()
+    } catch (_e) {
+      _storage = null
+    }
+  }
+  return _storage
+}
+
+function getShared() {
+  if (!_shared) {
+    try {
+      _shared = new ShareTypedStorage(SHARE_SCOPE)
+    } catch (_e) {
+      _shared = null
+    }
+  }
+  return _shared
+}
+
+export function readWatchSteps() {
+  try {
+    if (!_stepSensor) _stepSensor = new Step()
+    const val = _stepSensor.getCurrent()
+    return typeof val === 'number' && val >= 0 ? Math.floor(val) : 0
+  } catch (_e) {
+    return 0
+  }
+}
+
+export function readWatchHeartRate() {
+  try {
+    if (!_hrSensor) _hrSensor = new HeartRate()
+    const cur = _hrSensor.getCurrent()
+    if (typeof cur === 'number' && cur > 0) return Math.floor(cur)
+    const last = _hrSensor.getLast()
+    if (typeof last === 'number' && last > 0) return Math.floor(last)
+    return 0
+  } catch (_e) {
+    return 0
+  }
+}
+
+export function vibe(kind = 'light') {
+  try {
+    if (!_vibrator) _vibrator = new Vibrator()
+    let mode = VIBRATOR_SCENE_SHORT_LIGHT
+    if (kind === 'strong') mode = VIBRATOR_SCENE_SHORT_STRONG
+    else if (kind === 'notify') mode = VIBRATOR_SCENE_NOTIFICATION
+    _vibrator.start({ mode })
+  } catch (_e) {}
+}
+
+export function publishWatchfaceSnapshot(state) {
+  const shared = getShared()
+  if (!shared || !state) return
+  try {
+    const snap = getWatchfaceSnapshot(state)
+    shared.putString('speciesId', String(snap.speciesId))
+    shared.putString('nameZh', String(snap.nameZh))
+    shared.putInt('stage', snap.stage)
+    shared.putInt('hunger', snap.hunger)
+    shared.putInt('strength', snap.strength)
+    shared.putInt('poopCount', snap.poopCount)
+    shared.putInt('isSick', snap.isSick)
+    shared.putInt('isSleeping', snap.isSleeping)
+    shared.putInt('zoneIndex', snap.zoneIndex)
+    shared.putString('zoneName', String(snap.zoneName))
+    shared.putInt('zoneSteps', snap.zoneSteps)
+    shared.putInt('zoneReq', snap.zoneReq)
+    shared.putInt('hasAlert', snap.hasAlert)
+    shared.putInt('hasEncounter', snap.hasEncounter)
+    shared.putInt('evoReady', snap.evoReady)
+    shared.putInt('totalWins', snap.totalWins)
+    shared.putInt64('updatedAt', snap.updatedAt)
+  } catch (_e) {}
+}
+
+export function loadState() {
+  const nowMs = Date.now()
+  const steps = readWatchSteps()
+  const hr = readWatchHeartRate()
+  let state = null
+  try {
+    const store = getStorage()
+    const raw = store ? store.getItem(STORAGE_KEY) : null
+    if (raw) {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+      state = hydrateState(parsed, nowMs)
+    }
+  } catch (_e) {
+    state = null
+  }
+  if (!state) {
+    state = createInitialState('egg_flame', nowMs, steps)
+  }
+  applyOfflineTime(state, nowMs, steps)
+  if (hr > 0) state.heartRate = hr
+  saveState(state)
+  return state
+}
+
+export function saveState(state) {
+  if (!state) return
+  try {
+    const store = getStorage()
+    if (store) {
+      store.setItem(STORAGE_KEY, JSON.stringify(state))
+    }
+  } catch (_e) {}
+  publishWatchfaceSnapshot(state)
+}
+
+export function getAppState() {
+  const app = getApp()
+  if (!app.globalData.state) {
+    app.globalData.state = loadState()
+  }
+  return app.globalData.state
+}
+
+export function setAppState(nextState) {
+  const app = getApp()
+  app.globalData.state = nextState
+  saveState(nextState)
+  return nextState
+}

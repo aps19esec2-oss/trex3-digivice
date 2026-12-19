@@ -1,0 +1,54 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 2039802,
+    "appName": "T-Rex 暴龍錶面",
+    "appType": "watchface",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "TRexDigivice",
+    "description": "Amazfit T-Rex 3 互動暴龍機錶面（同步暴龍機狀態＋點擊直達育成）"
+  },
+  "permissions": [
+    "data:user.hd.step",
+    "data:user.hd.heart_rate"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "4.0.0",
+      "minVersion": "3.0.0"
+    }
+  },
+  "targets": {
+    "trex3": {
+      "module": {
+        "watchface": {
+          "path": "watchface/index",
+          "main": 1,
+          "editable": 0,
+          "lockscreen": 1
+        }
+      },
+      "platforms": [
+        { "name": "Amazfit T-Rex 3 CN", "deviceSource": 8716544 },
+        { "name": "Amazfit T-Rex 3", "deviceSource": 8716545 },
+        { "name": "Amazfit T-Rex 3 W", "deviceSource": 8716547 },
+        { "name": "Amazfit T-Rex 3 Pro 48 CN", "deviceSource": 10551552 },
+        { "name": "Amazfit T-Rex 3 Pro 48", "deviceSource": 10551553 },
+        { "name": "Amazfit T-Rex 3 Pro 48 W", "deviceSource": 10551555 }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": {
+    "zh-HK": { "appName": "T-Rex 暴龍錶面" },
+    "zh-TW": { "appName": "T-Rex 暴龍錶面" },
+    "zh-CN": { "appName": "T-Rex 暴龙表盘" },
+    "en-US": { "appName": "T-Rex Digivice Face" }
+  },
+  "defaultLanguage": "zh-TW"
+}
