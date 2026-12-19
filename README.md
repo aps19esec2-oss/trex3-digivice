@@ -1,106 +1,57 @@
-# Amazfit T-Rex 3 彩屏暴龍機（Zepp OS）
+# Amazfit T-Rex 3 彩屏暴龍機 — Digital Monster COLOR Ver.1 & Ver.2 合體版（v2.0.0）
 
-專為 **Amazfit T-Rex 3 / T-Rex 3 Pro (48mm)** 打造嘅彩屏像素風暴龍機套件，包含：
+專為 **Amazfit T-Rex 3 / T-Rex 3 Pro (48mm)** 打造的 **Digital Monster COLOR (DMC) Ver.1 & Ver.2 合體版**（Zepp OS），參考官方 DMC Ver.1 / Ver.2 規則與數值表完全重構：
 
-1. **獨立手錶 App（`watch-app/`，AppID `2039801`）**：完整 DMC 彩屏育成 + D-2 計步冒險 + 搖錶/連撳集氣對戰 + 22 隻數碼獸圖鑑 + 離線時間流逝計算。
-2. **互動錶面（`watchface/`，AppID `2039802`）**：AMOLED 純黑慳電底、像素數字時鐘、步數/電量左右弧形進度條、低功耗 AOD（實測最壞 OPR **2.45%**）、透過 `ShareTypedStorage` 自動同步暴龍機狀態，輕觸錶面中央暴龍直達育成 App！
-3. **即時網頁模擬器（`simulator/index.html` / `docs/simulator.html`）**：毋須手錶都可以直接試玩全部 6 個畫面、錶面、AOD 同硬件感應模擬！
+1. **獨立手錶 App（`watch-app/`，AppID `2039801`）**：
+   - **完整 35 隻 DMC Ver.1 & Ver.2 數碼獸**（Ver.1 18 隻 + Ver.2 18 隻，共享超究極體合體 **奧米加獸 Alter-S**）+ Ver.1 / Ver.2 雙數碼蛋。
+   - **正統 DMC 育成規則**：失誤 `M`、訓練 `T`、過食 `O`、睡擾 `Z`、蛋白質過量（最高 7 層提高受傷率）、15 場對戰＋`40%/60%/80%` 勝率門檻、究極體 `M <= 1`、特徵蛋（完全體以上陣亡 30% 掉落）。
+   - **雙版本專屬訓練**：Ver.1 **5 回合上下段攻擊**（10 輪固定防守節奏，3/5 命中勝）；Ver.2 **力量計擊破沙包**（`>= 88%` 成功，支援按掣與搖錶出拳）。
+   - **雙版本 8 大 Quest 關卡（Area 1–7 + Area F）**：還原官方屬性、戰力（15–220）與頭目配置，先取 3 次命中即勝，通關解鎖 **7 款彩色動態舞台背景**。
+   - **冰箱冷凍（Cold Mode）＋單機備份槽＋單機合體**：可將主位冷凍存入備份並孵化另一版本數碼蛋，兩者育成至 **電光暴龍獸 × 偃月加魯魯獸** 即可單錶觸發 **奧米加獸 Alter-S** 合體進化！
+   - **T-Rex 3 特色輔助（可自由開關）**：步數回復 DP（每 1,000 步 `+2 DP`）、`1x` 原速 / `2x` 雙倍育成速度切換。
+2. **互動錶面（`watchface/`，AppID `2039802`）**：
+   - AMOLED 純黑慳電底、像素數字時鐘、DP / 電量左右弧形進度條、低功耗 AOD（實測最壞 OPR **2.38%**）、透過 `ShareTypedStorage` 自動同步 V1/V2 精靈、冷凍、合體與 DP 狀態，輕觸中央直達 App！
+3. **即時網頁模擬器（`simulator/index.html` / `docs/simulator.html`）**：
+   - 毋須手錶即可直接試玩全部 35 隻數碼獸、V1/V2 雙訓練、16 個關卡、冰箱冷凍、單機合體、錶面與 AOD！
 
 ---
 
-## 安裝上 Amazfit T-Rex 3 實錶（推薦：免登入 QR Code）
+## 安裝上 Amazfit T-Rex 3 實錶（推薦：免登入 Preview QR Code）
 
-### 方法 A：免 `zeus login`、免電腦、免開發者帳號（最簡單！）
 1. 打開手機 **Zepp App** → **個人檔案 → 設定 → 關於** → 連續點擊 **Zepp 圖示 7 次**開啟「開發者模式」。
 2. 返回 **個人檔案 → 你的 Amazfit T-Rex 3 → 開發者模式 → 右上角「＋ / 掃描」**。
-3. 掃描 `docs/qr/app-install-qr.png` 同 `docs/qr/watchface-install-qr.png`（或打開 `docs/index.html` 直接掃碼／下載圖片由相簿匯入）。
+3. 打開 GitHub Pages 安裝頁 `https://aps19esec2-oss.github.io/trex3-digivice/`（或掃描 `docs/qr/app-install-qr.png` 與 `docs/qr/watchface-install-qr.png`），建議直接用鏡頭對住螢幕掃描。
 
-> 小提示：透過 `zpkd1://` 安裝後，會直接出現喺手錶嘅 **App 列表** 同 **錶面列表**（手機開發者模式清單可能唔顯示名稱，屬正常現象）。裝完後隨時可以將 Repo 轉做 Private，唔影響手錶運作。
-
-### 方法 B：進階開發者 `zeus preview`（需自備 Zepp 開發者帳號）
-```bash
-cd /home/antigravity/trex3-digivice
-npx zeus login
-
-# 安裝暴龍機 App
-cd watch-app
-npx zeus preview --target "Amazfit T-Rex 3"
-
-# 安裝互動錶面
-cd ../watchface
-npx zeus preview --target "Amazfit T-Rex 3"
-```
-
-> 提示：編譯好的 `.zpk` 安裝包位於 `docs/packages/`，`.zab` 位於 `watch-app/dist/` 同 `watchface/dist/`。`zeus preview` 注意必須傳入完整型號字串 `"Amazfit T-Rex 3"`，千祈唔好用 `app.json` 內嘅 target key `"trex3"`。
+> 安裝包採用 Zepp 10.8+ 驗證的 **Preview Mode `.zip`**（同時支援 T-Rex 3 及 T-Rex 3 Pro 48mm），完全毋須 `zeus login`。
 
 ---
 
 ## 實體 4 掣操作說明
 
-| 按掣 | 主畫面 | 選單 / 圖鑑 / 冒險 | 訓練 / 對戰 |
+| 按掣 | 主畫面 | 狀態 / 餵食 / 關卡 / 圖鑑 | V1 / V2 訓練與對戰 |
 | :--- | :--- | :--- | :--- |
-| **UP（左上）** | 上一個功能圖示 | 上一項 / 上一隻 / 上一區 | — |
-| **DOWN（左下）** | 下一個功能圖示 | 下一項 / 下一隻 / 下一區 | — |
-| **SELECT（右上）** | 確定執行（孵蛋／進化／開戰） | 確認選擇 / 返回 | **連撳集氣！**（亦可直接搖晃手錶） |
-| **BACK（右下）** | 退出暴龍機返回錶面 | 返回上一頁 | 退出目前頁面 |
-
-> 全部按鈕同圖示同時支援 **觸控螢幕點擊**！
+| **UP（左上）** | 上一個功能圖示 | 上一頁 / 肉塊 / 上一關 / 上一隻 | V1：**上段攻擊 ▲** / V2：出拳 |
+| **DOWN（左下）** | 下一個功能圖示 | 下一頁 / 蛋白質 / 下一關 / 下一隻 | V1：**下段攻擊 ▼** / V2：出拳 |
+| **SELECT（右上）** | 確定執行 | 確認操作 / 挑戰 / 合體 / 套用背景 | V2：**出拳擊破**（或直接搖錶） |
+| **BACK（右下）** | 退出返回錶面 | 返回上一頁 | 退出目前頁面 |
 
 ---
 
 ## 常用開發指令
 
 ```bash
-npm run assets      # 驗證 16x16 像素圖表、重新產生 PNG 並進行 AOD OPR 審計
-npm run sync:shared # 將 shared/ 核心引擎同步至 watch-app/utils/
-npm test            # 執行 11 項完整育成/進化/步數/對戰單元測試
-npm run sim         # 重新建置獨立 HTML 網頁模擬器
-npm run build:app   # 編譯 watch-app .zab
-npm run build:wf    # 編譯 watchface .zab
+npm run assets          # 驗證 37x2 精靈與 7 張背景，產生 PNG 並審計 AOD OPR
+npm run sync:shared     # 將 shared/ 核心引擎同步至 watch-app/utils/
+npm test                # 執行 12 項 DMC Ver.1 & Ver.2 核心單元測試
+npm run sim             # 建置獨立 HTML 網頁模擬器
+node scripts/build_preview_packages.mjs       # 編譯 Preview Mode .zip
+node scripts/generate_install_qr.mjs pages    # 產生 GitHub Pages 免登入 QR
 ```
 
 ---
 
-## 22 隻數碼獸進化路線與條件表
+## 系統規格與進化路線文件
 
-屬性相剋：**疫苗 (VACCINE) → 病毒 (VIRUS) → 資料 (DATA) → 疫苗**（剋制 `1.25×`、被剋 `0.85×`）
-
-### 雙路線起始
-- **烈焰數碼蛋** → **火球仔**（15 分鐘）→ **炎牙仔**（60 分鐘）
-  - 失誤 ≤ 2 → **焰龍獸**（疫苗）
-  - 失誤 ≥ 3 → **雷爪獸**（資料）
-- **冰晶數碼蛋** → **霜毛球**（15 分鐘）→ **獨角霜**（60 分鐘）
-  - 失誤 ≤ 2 → **冰狼獸**（資料）
-  - 失誤 ≥ 3 → **潮汐獸**（疫苗）
-
-### 成長期 → 成熟期（360 分鐘；每 500 步加速 15 分鐘）
-- **暴炎龍**（疫苗）：失誤 ≤ 1・訓練 ≥ 5（或一般育成）
-- **暗牙龍**（病毒）：失誤 2–4・勝場 ≥ 2
-- **蒼狼王**（資料）：冰狼獸/雷爪獸 失誤 ≤ 1・訓練 ≥ 4–5
-- **海龍將**（疫苗）：潮汐獸 失誤 ≤ 2・訓練 ≥ 3，或冰狼獸 失誤 2–4
-- **鼻涕泥獸**（病毒・失誤變異）：失誤 ≥ 5 次
-
-### 成熟期 → 完全體（720 分鐘）
-- **機械暴炎龍**（疫苗）：暴炎龍 失誤 ≤ 1・勝場 ≥ 4・勝率 ≥ 60%
-- **骸骨炎龍**（病毒）：黑暗/失誤過多進化
-- **銀月狼人**（資料）：蒼狼王/海龍將 失誤 ≤ 2・勝場 ≥ 3
-- **黃金泥王**（病毒・逆襲！）：鼻涕泥獸 勝場 ≥ 3・本階步數 ≥ 1500
-
-### 完全體 → 究極體（1080 分鐘）
-- **戰神暴炎皇**（疫苗）：機械暴炎龍 / 黃金泥王 / 骸骨炎龍（勝場 ≥ 6・失誤 ≤ 1）
-- **鋼鐵蒼狼皇**（資料）：銀月狼人 / 骸骨炎龍
-- **聖劍騎士皇**（疫苗・隱藏究極）：**0 失誤・本階勝場 ≥ 8（黃金泥王 ≥ 6）・本階步數 ≥ 3000（黃金泥王 ≥ 2500）**
-
----
-
-## 7 大 D-2 計步冒險區域
-
-| 區域 | 名稱 | 步數目標 | 區域 BOSS |
-| :--- | :--- | :---: | :--- |
-| 1 | 數位草原 | 500 步 | 暴炎龍 |
-| 2 | 珊瑚海岸 | 1,000 步 | 海龍將 |
-| 3 | 熔岩火山 | 1,800 步 | 骸骨炎龍 |
-| 4 | 極凍雪峰 | 2,500 步 | 銀月狼人 |
-| 5 | 機械遺址 | 3,500 步 | 機械暴炎龍 |
-| 6 | 暗黑深淵 | 5,000 步 | 戰神暴炎皇 |
-| 7 | 終極聖殿 | 7,000 步 | 聖劍騎士皇 |
+詳細 DMC Ver.1 & Ver.2 進化條件、訓練節奏、16 關卡數值表與背景解鎖條件，請參閱：
+- [docs/DESIGN_DMC_V1_V2.md](docs/DESIGN_DMC_V1_V2.md)
+- [docs/DESIGN_REBORN_SYSTEM.md](docs/DESIGN_REBORN_SYSTEM.md)

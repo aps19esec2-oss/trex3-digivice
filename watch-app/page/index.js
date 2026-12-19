@@ -14,28 +14,26 @@ import {
   getAppState,
   saveState,
   readWatchSteps,
-  readWatchHeartRate,
   vibe,
 } from '../utils/bridge'
 import {
-  applyOfflineTime,
-  hatchEgg,
+  tickTime,
   cleanPoop,
   healPet,
-  toggleLights,
-  triggerEvolution,
+  hasActiveCall,
+  getWinRatio,
+  canJogress,
 } from '../utils/engine'
-import { getSpecies, STAGE_NAMES } from '../utils/species'
-import { getZone } from '../utils/zones'
+import { getSpecies, STAGE, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
 
 const ACTIONS = [
   { id: 'status', label: '狀態', icon: 'icons/icon_status.png', x: 102, y: 92 },
   { id: 'feed', label: '餵食', icon: 'icons/icon_feed.png', x: 174, y: 78 },
   { id: 'train', label: '訓練', icon: 'icons/icon_train.png', x: 258, y: 78 },
-  { id: 'adventure', label: '冒險', icon: 'icons/icon_battle.png', x: 330, y: 92 },
-  { id: 'clean', label: '清理', icon: 'icons/icon_clean.png', x: 102, y: 344 },
-  { id: 'heal', label: '醫治', icon: 'icons/icon_heal.png', x: 174, y: 358 },
-  { id: 'light', label: '燈光', icon: 'icons/icon_light.png', x: 258, y: 358 },
+  { id: 'adventure', label: '關卡', icon: 'icons/icon_battle.png', x: 330, y: 92 },
+  { id: 'clean', label: '沖水', icon: 'icons/icon_clean.png', x: 102, y: 344 },
+  { id: 'lights', label: '燈凍備', icon: 'icons/icon_light.png', x: 174, y: 358 },
+  { id: 'heal', label: '醫治', icon: 'icons/icon_heal.png', x: 258, y: 358 },
   { id: 'dex', label: '圖鑑', icon: 'icons/icon_dex.png', x: 330, y: 344 },
 ]
 
@@ -43,6 +41,7 @@ Page({
   state: {
     cursor: 1,
     frame: 0,
+    tickCounter: 0,
     paceOffset: 0,
     paceDir: 1,
     toastText: '',
@@ -56,12 +55,10 @@ Page({
   build() {
     setStatusBarVisible(false)
     const appState = getAppState()
-    applyOfflineTime(appState, Date.now(), readWatchSteps())
-    const hr = readWatchHeartRate()
-    if (hr > 0) appState.heartRate = hr
+    tickTime(appState, Date.now(), readWatchSteps())
     saveState(appState)
 
-    // Circular AMOLED black background
+    // Circular AMOLED black shell frame
     createWidget(widget.IMG, {
       x: 0,
       y: 0,
@@ -70,14 +67,47 @@ Page({
       src: 'bg_app.png',
     })
 
-    // Top HUD: clock + steps + HR
+    // Stage dynamic DMC background (300x176 inside central stage box [90,146,300,176])
+    this.state.widgets.stageBg = createWidget(widget.IMG, {
+      x: 90,
+      y: 146,
+      w: 300,
+      h: 176,
+      src: `bgs/${appState.settings.selectedBg || 'grasslands'}.png`,
+    })
+
+    // Dark tint overlay when lights off or sleeping
+    this.state.widgets.darkOverlay = createWidget(widget.FILL_RECT, {
+      x: 90,
+      y: 146,
+      w: 300,
+      h: 176,
+      radius: 12,
+      color: 0x050914,
+      alpha: 185,
+    })
+    this.state.widgets.darkOverlay.setProperty(prop.VISIBLE, false)
+
+    // Frost tint overlay when Cold Mode frozen
+    this.state.widgets.frostOverlay = createWidget(widget.FILL_RECT, {
+      x: 90,
+      y: 146,
+      w: 300,
+      h: 176,
+      radius: 12,
+      color: 0x1e3a8a,
+      alpha: 120,
+    })
+    this.state.widgets.frostOverlay.setProperty(prop.VISIBLE, false)
+
+    // Top HUD: clock + version + DP + steps
     this.state.widgets.hudTop = createWidget(widget.TEXT, {
-      x: 110,
+      x: 90,
       y: 34,
-      w: 260,
+      w: 300,
       h: 28,
       color: 0x94a3b8,
-      text_size: 20,
+      text_size: 19,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.NONE,
@@ -96,7 +126,7 @@ Page({
       color: 0x00e5ff,
     })
 
-    // 8 action icons
+    // 8 DMC action icons
     ACTIONS.forEach((act, idx) => {
       const iconW = createWidget(widget.IMG, {
         x: act.x,
@@ -114,93 +144,10 @@ Page({
 
     // Center pet name & stage badge inside stage top
     this.state.widgets.nameText = createWidget(widget.TEXT, {
-      x: 96,
+      x: 94,
       y: 148,
-      w: 288,
-      h: 28,
-      color: 0xf8fafc,
-      text_size: 22,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text_style: text_style.ELLIPSIS,
-      text: '',
-    })
-
-    // Alert / Encounter / Evo banner
-    this.state.widgets.bannerBtn = createWidget(widget.BUTTON, {
-      x: 118,
-      y: 144,
-      w: 244,
-      h: 34,
-      radius: 14,
-      normal_color: 0xd97706,
-      press_color: 0xf59e0b,
-      color: 0x000000,
-      text_size: 20,
-      text: '',
-      click_func: () => this.onBannerTap(),
-    })
-
-    // Main 128x128 animated color pixel sprite
-    this.state.widgets.petSprite = createWidget(widget.IMG, {
-      x: 176,
-      y: 176,
-      w: 128,
-      h: 128,
-      src: 'sprites/egg_flame_0.png',
-    })
-    this.state.widgets.petSprite.addEventListener(event.CLICK_DOWN, () => this.onCenterTap())
-
-    // Status overlay icon (sick / zzz / alert)
-    this.state.widgets.statusOverlay = createWidget(widget.IMG, {
-      x: 312,
-      y: 184,
-      w: 48,
-      h: 48,
-      src: 'icons/zzz.png',
-    })
-    this.state.widgets.statusOverlay.setProperty(prop.VISIBLE, false)
-
-    // Poop icons (up to 4)
-    this.state.widgets.poops = []
-    const poopCoords = [
-      [104, 258],
-      [340, 258],
-      [104, 222],
-      [340, 222],
-    ]
-    for (let i = 0; i < 4; i += 1) {
-      const pw = createWidget(widget.IMG, {
-        x: poopCoords[i][0],
-        y: poopCoords[i][1],
-        w: 32,
-        h: 32,
-        src: 'icons/poop_sm.png',
-      })
-      pw.setProperty(prop.VISIBLE, false)
-      this.state.widgets.poops.push(pw)
-    }
-
-    // Mini Hunger & Strength row inside stage bottom
-    this.state.widgets.barsText = createWidget(widget.TEXT, {
-      x: 98,
-      y: 296,
-      w: 284,
-      h: 24,
-      color: 0x38bdf8,
-      text_size: 18,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text_style: text_style.NONE,
-      text: '',
-    })
-
-    // Bottom active label / toast message
-    this.state.widgets.bottomMsg = createWidget(widget.TEXT, {
-      x: 90,
-      y: 416,
-      w: 300,
-      h: 30,
+      w: 292,
+      h: 26,
       color: 0xfde047,
       text_size: 20,
       align_h: align.CENTER_H,
@@ -209,9 +156,99 @@ Page({
       text: '',
     })
 
-    this.state.timeSensor = new Time()
+    // Center animated pet sprite (128x128)
+    this.state.widgets.petSprite = createWidget(widget.IMG, {
+      x: 176,
+      y: 172,
+      w: 128,
+      h: 128,
+      src: `sprites/${appState.active.speciesId}_0.png`,
+    })
+    this.state.widgets.petSprite.addEventListener(event.CLICK_DOWN, () => {
+      const st = getAppState()
+      vibe('light')
+      if (st.active.isDead) {
+        push({ url: 'page/care', params: JSON.stringify({ mode: 'rebirth' }) })
+      } else {
+        push({ url: 'page/care', params: JSON.stringify({ mode: 'status' }) })
+      }
+    })
 
-    // Register 4-button T-Rex 3 physical key navigation
+    // Status icon overlays inside stage
+    this.state.widgets.alertIcon = createWidget(widget.IMG, {
+      x: 342,
+      y: 174,
+      w: 36,
+      h: 36,
+      src: 'icons/alert.png',
+    })
+    this.state.widgets.alertIcon.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.stateIcon = createWidget(widget.IMG, {
+      x: 102,
+      y: 174,
+      w: 36,
+      h: 36,
+      src: 'icons/zzz.png',
+    })
+    this.state.widgets.stateIcon.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.poopIcon = createWidget(widget.IMG, {
+      x: 342,
+      y: 254,
+      w: 36,
+      h: 36,
+      src: 'icons/poop.png',
+    })
+    this.state.widgets.poopIcon.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.poopCountText = createWidget(widget.TEXT, {
+      x: 332,
+      y: 230,
+      w: 52,
+      h: 22,
+      color: 0xfbbf24,
+      text_size: 16,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text: '',
+    })
+
+    // Stage bottom status strip
+    this.state.widgets.stageBottom = createWidget(widget.TEXT, {
+      x: 94,
+      y: 294,
+      w: 292,
+      h: 24,
+      color: 0xf8fafc,
+      text_size: 17,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.ELLIPSIS,
+      text: '',
+    })
+
+    // Bottom action label / toast feedback
+    this.state.widgets.bottomBar = createWidget(widget.TEXT, {
+      x: 84,
+      y: 416,
+      w: 312,
+      h: 30,
+      color: 0x38bdf8,
+      text_size: 20,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.ELLIPSIS,
+      text: '',
+    })
+
+    try {
+      this.state.timeSensor = new Time()
+    } catch (_e) {
+      this.state.timeSensor = null
+    }
+
+    // Physical buttons for T-Rex 3 (UP / DOWN cycle 8 icons, SELECT confirms)
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
       if (key === KEY_UP) {
@@ -227,59 +264,33 @@ Page({
         return true
       }
       if (key === KEY_SELECT) {
-        vibe('light')
         const st = getAppState()
-        const sp = getSpecies(st.speciesId)
-        if (!st.alive) {
+        if (st.active.isDead) {
           push({ url: 'page/care', params: JSON.stringify({ mode: 'rebirth' }) })
-          return true
+        } else {
+          this.executeAction(ACTIONS[this.state.cursor].id)
         }
-        if (sp.stage === 0) {
-          this.onCenterTap()
-          return true
-        }
-        if (st.evoReadyTarget) {
-          this.onBannerTap()
-          return true
-        }
-        this.executeAction(ACTIONS[this.state.cursor].id)
         return true
       }
-      // Let KEY_BACK exit the mini program normally from the root screen
       return false
     }
-    onKey({ callback: this.state.keyHandler })
+    try {
+      onKey({ callback: this.state.keyHandler })
+    } catch (_e) {}
 
-    this.renderAll()
     this.updateCursorUI()
+    this.renderAll()
 
-    // Animation loop (550ms frame swap + gentle pacing)
+    // Animation + live simulation timer (800ms)
     this.state.timerId = setInterval(() => {
-      this.state.frame = this.state.frame === 0 ? 1 : 0
-      const st = getAppState()
-      const sp = getSpecies(st.speciesId)
-      if (st.alive && sp.stage >= 1 && !st.isSleeping) {
-        this.state.paceOffset += this.state.paceDir * 6
-        if (this.state.paceOffset >= 24) this.state.paceDir = -1
-        if (this.state.paceOffset <= -24) this.state.paceDir = 1
-      } else {
-        this.state.paceOffset = 0
-      }
-      if (this.state.toastTicks > 0) {
-        this.state.toastTicks -= 1
-        if (this.state.toastTicks === 0) {
-          this.state.toastText = ''
-          this.updateCursorUI()
-        }
-      }
-      this.renderPetFrame()
-    }, 550)
+      this.onTick()
+    }, 800)
   },
 
-  showToast(msg) {
+  showToast(msg, ticks = 4) {
     this.state.toastText = msg
-    this.state.toastTicks = 5
-    this.state.widgets.bottomMsg.setProperty(prop.TEXT, msg)
+    this.state.toastTicks = ticks
+    this.state.widgets.bottomBar.setProperty(prop.TEXT, msg)
   },
 
   updateCursorUI() {
@@ -289,195 +300,238 @@ Page({
       y: act.y - 4,
       w: 56,
       h: 56,
+      radius: 12,
+      line_width: 3,
+      color: 0x00e5ff,
     })
-    if (!this.state.toastText) {
-      this.state.widgets.bottomMsg.setProperty(prop.TEXT, `[ ${act.label} ]  SELECT確定`)
+    if (this.state.toastTicks <= 0) {
+      this.state.widgets.bottomBar.setProperty(prop.TEXT, `[ ${act.label} ]  按 SELECT 開啟`)
     }
   },
 
-  onCenterTap() {
+  executeAction(id) {
     const st = getAppState()
-    const sp = getSpecies(st.speciesId)
-    if (!st.alive) {
+    if (st.active.isDead && id !== 'dex') {
+      vibe('notify')
       push({ url: 'page/care', params: JSON.stringify({ mode: 'rebirth' }) })
       return
     }
-    if (sp.stage === 0) {
-      const res = hatchEgg(st, Date.now())
-      saveState(st)
-      vibe('notify')
-      this.showToast(res.msgZh)
-      this.renderAll()
-      return
-    }
-    if (st.evoReadyTarget) {
-      this.onBannerTap()
-      return
-    }
-    if (st.pendingEncounter) {
-      push({
-        url: 'page/battle',
-        params: JSON.stringify({
-          mode: st.pendingEncounter.type,
-          enemyId: st.pendingEncounter.enemyId,
-        }),
-      })
-      return
-    }
-    vibe('light')
-    this.showToast(`${sp.nameZh} 開心搖尾！`)
-  },
 
-  onBannerTap() {
-    const st = getAppState()
-    if (st.evoReadyTarget) {
-      const res = triggerEvolution(st, Date.now())
-      saveState(st)
-      vibe('notify')
-      this.showToast(res.msgZh)
-      this.renderAll()
-    } else if (st.pendingEncounter) {
-      push({
-        url: 'page/battle',
-        params: JSON.stringify({
-          mode: st.pendingEncounter.type,
-          enemyId: st.pendingEncounter.enemyId,
-        }),
-      })
-    } else if (!st.alive) {
-      push({ url: 'page/care', params: JSON.stringify({ mode: 'rebirth' }) })
-    }
-  },
-
-  executeAction(actionId) {
-    const st = getAppState()
-    if (actionId === 'status') {
+    if (id === 'status') {
+      vibe('light')
       push({ url: 'page/care', params: JSON.stringify({ mode: 'status' }) })
       return
     }
-    if (actionId === 'feed') {
+    if (id === 'feed') {
+      vibe('light')
       push({ url: 'page/care', params: JSON.stringify({ mode: 'feed' }) })
       return
     }
-    if (actionId === 'train') {
+    if (id === 'train') {
+      if (st.active.isFrozen || st.active.stage === STAGE.EGG) {
+        vibe('strong')
+        this.showToast(st.active.isFrozen ? '冷凍中請先解凍' : '孵化後先可訓練')
+        return
+      }
+      vibe('light')
       push({ url: 'page/train' })
       return
     }
-    if (actionId === 'adventure') {
+    if (id === 'adventure') {
+      vibe('light')
       push({ url: 'page/adventure' })
       return
     }
-    if (actionId === 'dex') {
-      push({ url: 'page/dex' })
-      return
-    }
-    if (actionId === 'clean') {
+    if (id === 'clean') {
       const res = cleanPoop(st)
       saveState(st)
-      vibe(res.ok ? 'strong' : 'light')
-      this.showToast(res.msgZh)
+      vibe(res.ok ? 'light' : 'strong')
+      this.showToast(res.msg)
       this.renderAll()
       return
     }
-    if (actionId === 'heal') {
+    if (id === 'lights') {
+      vibe('light')
+      push({ url: 'page/care', params: JSON.stringify({ mode: 'lights' }) })
+      return
+    }
+    if (id === 'heal') {
       const res = healPet(st)
       saveState(st)
       vibe(res.ok ? 'notify' : 'light')
-      this.showToast(res.msgZh)
+      this.showToast(res.msg)
       this.renderAll()
       return
     }
-    if (actionId === 'light') {
-      const res = toggleLights(st, Date.now())
-      saveState(st)
+    if (id === 'dex') {
       vibe('light')
-      this.showToast(res.msgZh)
-      this.renderAll()
+      push({ url: 'page/dex' })
     }
   },
 
-  renderPetFrame() {
+  onTick() {
+    this.state.frame = this.state.frame === 0 ? 1 : 0
+    this.state.tickCounter += 1
+
     const st = getAppState()
-    const x = 176 + this.state.paceOffset
-    const y = 176
-    const src = `sprites/${st.speciesId}_${this.state.frame}.png`
-    this.state.widgets.petSprite.setProperty(prop.MORE, {
-      x,
-      y,
-      w: 128,
-      h: 128,
-      src,
-    })
+    const pet = st.active
+
+    if (this.state.tickCounter % 5 === 0) {
+      const events = tickTime(st, Date.now(), readWatchSteps())
+      if (events && events.length > 0) {
+        saveState(st)
+        const ev = events[events.length - 1]
+        if (ev.type === 'evolve') {
+          vibe('notify')
+          this.showToast(`★ 進化！${getSpecies(ev.to).nameZh}`, 6)
+        } else if (ev.type === 'death') {
+          vibe('strong')
+          this.showToast('已壽終 · 點擊重生', 6)
+        } else if (ev.type === 'step_dp') {
+          this.showToast(`步數獎勵 DP +${ev.gained}`, 4)
+        }
+      }
+    }
+
+    if (!pet.isDead && !pet.isFrozen && !pet.isSleeping && pet.stage > STAGE.EGG) {
+      this.state.paceOffset += this.state.paceDir * 12
+      if (this.state.paceOffset >= 24 || this.state.paceOffset <= -24) {
+        this.state.paceDir *= -1
+      }
+    } else {
+      this.state.paceOffset = 0
+    }
+
+    if (this.state.toastTicks > 0) {
+      this.state.toastTicks -= 1
+      if (this.state.toastTicks === 0) {
+        this.updateCursorUI()
+      }
+    }
+
+    this.renderAll()
   },
 
   renderAll() {
     const st = getAppState()
-    const sp = getSpecies(st.speciesId)
-    const zone = getZone(st.currentZone)
+    const pet = st.active
+    const sp = getSpecies(pet.speciesId)
+    const steps = readWatchSteps()
 
-    const hh = String(this.state.timeSensor.getHours()).padStart(2, '0')
-    const mm = String(this.state.timeSensor.getMinutes()).padStart(2, '0')
-    const hrTxt = st.heartRate > 0 ? `${st.heartRate}` : '--'
-    this.state.widgets.hudTop.setProperty(prop.TEXT, `${hh}:${mm}  ${st.totalSteps}步  ♥${hrTxt}`)
+    // Stage background
+    const bgId = (st.settings && st.settings.selectedBg) || 'grasslands'
+    this.state.widgets.stageBg.setProperty(prop.MORE, {
+      x: 90,
+      y: 146,
+      w: 300,
+      h: 176,
+      src: `bgs/${bgId}.png`,
+    })
 
-    const hasBanner = Boolean(!st.alive || st.evoReadyTarget || st.pendingEncounter)
-    if (hasBanner) {
-      let txt = '★ 可進化！點擊 ★'
-      if (!st.alive) txt = '已返回數碼界・點擊重生'
-      else if (!st.evoReadyTarget && st.pendingEncounter) {
-        txt = st.pendingEncounter.type === 'boss' ? `! ${zone.nameZh} BOSS !` : '! 遇敵訊號・點擊對戰 !'
-      }
-      this.state.widgets.nameText.setProperty(prop.VISIBLE, false)
-      this.state.widgets.bannerBtn.setProperty(prop.VISIBLE, true)
-      this.state.widgets.bannerBtn.setProperty(prop.TEXT, txt)
+    // Dark / frost overlays
+    this.state.widgets.darkOverlay.setProperty(prop.VISIBLE, !!(pet.lightsOff || pet.isSleeping))
+    this.state.widgets.frostOverlay.setProperty(prop.VISIBLE, !!pet.isFrozen)
+
+    // Top HUD
+    let timeStr = '--:--'
+    if (this.state.timeSensor) {
+      try {
+        const hh = String(this.state.timeSensor.getHours()).padStart(2, '0')
+        const mm = String(this.state.timeSensor.getMinutes()).padStart(2, '0')
+        timeStr = `${hh}:${mm}`
+      } catch (_e) {}
+    }
+    const dpTxt = sp.maxDp > 0 ? `DP${pet.dp}/${sp.maxDp}` : 'EGG'
+    this.state.widgets.hudTop.setProperty(
+      prop.TEXT,
+      `${timeStr} · V${pet.version} · ${dpTxt} · ${steps}步`
+    )
+
+    // Name + Stage + Attr
+    if (pet.isDead) {
+      this.state.widgets.nameText.setProperty(prop.TEXT, '✝ 數位生命已壽終')
     } else {
-      this.state.widgets.bannerBtn.setProperty(prop.VISIBLE, false)
-      this.state.widgets.nameText.setProperty(prop.VISIBLE, true)
-      this.state.widgets.nameText.setProperty(prop.TEXT, `${sp.nameZh} · ${STAGE_NAMES[sp.stage]}`)
+      const attrTxt = ATTR_NAMES[sp.attr] || ''
+      const stageTxt = STAGE_NAMES[sp.stage] || ''
+      this.state.widgets.nameText.setProperty(
+        prop.TEXT,
+        `${sp.nameZh} · ${stageTxt}${attrTxt ? ` [${attrTxt}]` : ''}`
+      )
     }
 
-    this.renderPetFrame()
+    // Pet sprite
+    const spriteSrc = pet.isDead
+      ? 'icons/sick.png'
+      : `sprites/${pet.speciesId}_${pet.isFrozen ? 0 : this.state.frame}.png`
+    this.state.widgets.petSprite.setProperty(prop.MORE, {
+      x: 176 + this.state.paceOffset,
+      y: 172,
+      w: 128,
+      h: 128,
+      src: spriteSrc,
+    })
 
-    // Status overlay
-    if (st.isSick) {
-      this.state.widgets.statusOverlay.setProperty(prop.MORE, {
-        x: 312,
-        y: 184,
-        w: 48,
-        h: 48,
+    // Alert badge (Call or Jogress ready)
+    const showAlert = !pet.isDead && (hasActiveCall(pet) || canJogress(st))
+    this.state.widgets.alertIcon.setProperty(prop.VISIBLE, showAlert)
+
+    // Left state icon (Freeze / Sick / Zzz)
+    if (pet.isFrozen) {
+      this.state.widgets.stateIcon.setProperty(prop.MORE, {
+        x: 102,
+        y: 174,
+        w: 36,
+        h: 36,
+        src: 'icons/freeze.png',
+      })
+      this.state.widgets.stateIcon.setProperty(prop.VISIBLE, true)
+    } else if (pet.isInjured) {
+      this.state.widgets.stateIcon.setProperty(prop.MORE, {
+        x: 102,
+        y: 174,
+        w: 36,
+        h: 36,
         src: 'icons/sick.png',
       })
-      this.state.widgets.statusOverlay.setProperty(prop.VISIBLE, true)
-    } else if (st.isSleeping) {
-      this.state.widgets.statusOverlay.setProperty(prop.MORE, {
-        x: 312,
-        y: 184,
-        w: 48,
-        h: 48,
+      this.state.widgets.stateIcon.setProperty(prop.VISIBLE, true)
+    } else if (pet.isSleeping) {
+      this.state.widgets.stateIcon.setProperty(prop.MORE, {
+        x: 102,
+        y: 174,
+        w: 36,
+        h: 36,
         src: 'icons/zzz.png',
       })
-      this.state.widgets.statusOverlay.setProperty(prop.VISIBLE, true)
-    } else if (st.careAlert) {
-      this.state.widgets.statusOverlay.setProperty(prop.MORE, {
-        x: 312,
-        y: 184,
-        w: 48,
-        h: 48,
-        src: 'icons/alert.png',
-      })
-      this.state.widgets.statusOverlay.setProperty(prop.VISIBLE, true)
+      this.state.widgets.stateIcon.setProperty(prop.VISIBLE, true)
     } else {
-      this.state.widgets.statusOverlay.setProperty(prop.VISIBLE, false)
+      this.state.widgets.stateIcon.setProperty(prop.VISIBLE, false)
     }
 
-    // Poop icons
-    for (let i = 0; i < 4; i += 1) {
-      this.state.widgets.poops[i].setProperty(prop.VISIBLE, i < st.poopCount)
-    }
+    // Poop icon + count
+    const hasPoop = !pet.isDead && pet.poopCount > 0
+    this.state.widgets.poopIcon.setProperty(prop.VISIBLE, hasPoop)
+    this.state.widgets.poopCountText.setProperty(prop.TEXT, hasPoop ? `x${pet.poopCount}` : '')
 
-    const hStr = '●'.repeat(st.hunger) + '○'.repeat(4 - st.hunger)
-    const sStr = '◆'.repeat(st.strength) + '◇'.repeat(4 - st.strength)
-    this.state.widgets.barsText.setProperty(prop.TEXT, `飽食 ${hStr}   活力 ${sStr}`)
+    // Stage bottom strip
+    if (pet.isDead) {
+      this.state.widgets.stageBottom.setProperty(
+        prop.TEXT,
+        pet.traitedEggDrop ? '✨ 掉落特徵蛋！點擊重生' : '點擊畫面孵化新數碼蛋'
+      )
+    } else if (canJogress(st)) {
+      this.state.widgets.stageBottom.setProperty(prop.TEXT, '★ 可單機合體 Alter-S！往關卡頁')
+    } else if (pet.isFrozen) {
+      this.state.widgets.stageBottom.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 壽命與狀態暫停')
+    } else if (pet.stage === STAGE.EGG) {
+      const remSec = Math.max(0, Math.ceil((pet.evoDurationMs - pet.evoProgressMs) / 1000))
+      this.state.widgets.stageBottom.setProperty(prop.TEXT, `Ver.${pet.version} 數碼蛋孵化倒數 ${remSec}s`)
+    } else {
+      const wr = getWinRatio(pet)
+      this.state.widgets.stageBottom.setProperty(
+        prop.TEXT,
+        `飽${pet.hunger}/4  筋${pet.strength}/4  勝率${wr}%  誤${pet.careMistakes}`
+      )
+    }
   },
 
   onDestroy() {

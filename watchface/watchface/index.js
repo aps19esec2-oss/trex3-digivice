@@ -14,18 +14,19 @@ const DIGIT_GAP = 4
 const CLOCK_Y = 58
 const SCREEN_W = 480
 
-const STAGE_LABEL = ['蛋', '幼I', '幼II', '成長', '成熟', '完全', '究極']
+const STAGE_LABEL = ['蛋', '幼I', '幼II', '成長', '成熟', '完全', '究極', '超究']
 const WEEK_ZH = ['', '一', '二', '三', '四', '五', '六', '日']
 
 const AOD_SL =
   typeof show_level.ONLY_AOD !== 'undefined' ? show_level.ONLY_AOD : show_level.ONAL_AOD
 
 function fallbackSpeciesForSteps(steps) {
-  if (steps >= 10000) return { speciesId: 'warblazemon', nameZh: '戰神暴炎皇', stage: 6 }
-  if (steps >= 6000) return { speciesId: 'metalrex', nameZh: '機械暴炎龍', stage: 5 }
-  if (steps >= 3000) return { speciesId: 'blazereign', nameZh: '暴炎龍', stage: 4 }
-  if (steps >= 500) return { speciesId: 'pyrorex', nameZh: '焰龍獸', stage: 3 }
-  return { speciesId: 'korodino', nameZh: '炎牙仔', stage: 2 }
+  if (steps >= 12000) return { speciesId: 'omegamon_alters', nameZh: '奧米加獸Alter-S', stage: 7 }
+  if (steps >= 9000) return { speciesId: 'blitzgreymon', nameZh: '電光暴龍獸', stage: 6 }
+  if (steps >= 6000) return { speciesId: 'metalgreymon_v1', nameZh: '機械暴龍獸', stage: 5 }
+  if (steps >= 3000) return { speciesId: 'greymon', nameZh: '暴龍獸', stage: 4 }
+  if (steps >= 500) return { speciesId: 'agumon', nameZh: '亞古獸', stage: 3 }
+  return { speciesId: 'koromon', nameZh: '滾球獸', stage: 2 }
 }
 
 WatchFace({
@@ -36,7 +37,7 @@ WatchFace({
     this.batterySensor = null
     this.animTimer = null
     this.frame = 0
-    this.activeSpeciesId = 'korodino'
+    this.activeSpeciesId = 'greymon'
     this.syncData = null
     this.w = {}
   },
@@ -57,7 +58,7 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
-    // Left arc: Step / Zone Progress (cyan)
+    // Left arc: Step / DP Progress (cyan)
     this.w.stepArc = createWidget(widget.ARC_PROGRESS, {
       center_x: 240,
       center_y: 240,
@@ -131,7 +132,7 @@ WatchFace({
       y: 162,
       w: 128,
       h: 128,
-      src: 'sprites/korodino_0.png',
+      src: 'sprites/greymon_0.png',
       show_level: show_level.ONLY_NORMAL,
     })
 
@@ -141,11 +142,11 @@ WatchFace({
       y: 178,
       w: 96,
       h: 96,
-      src: 'aod/korodino.png',
+      src: 'aod/greymon.png',
       show_level: AOD_SL,
     })
 
-    // Status icons (alert / sick / zzz / poop) in normal mode
+    // Status icon (freeze / sick / zzz / alert) in normal mode
     this.w.alertIcon = createWidget(widget.IMG, {
       x: 318,
       y: 162,
@@ -168,12 +169,12 @@ WatchFace({
 
     // Pet name & stage pill below stage frame
     this.w.petPill = createWidget(widget.TEXT, {
-      x: 110,
+      x: 90,
       y: 318,
-      w: 260,
+      w: 300,
       h: 30,
       color: 0xfde047,
-      text_size: 22,
+      text_size: 21,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.ELLIPSIS,
@@ -197,16 +198,16 @@ WatchFace({
     })
 
     this.w.zoneText = createWidget(widget.TEXT, {
-      x: 120,
+      x: 96,
       y: 392,
-      w: 240,
+      w: 288,
       h: 26,
       color: 0x38bdf8,
       text_size: 18,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
-      text_style: text_style.NONE,
-      text: '點擊暴龍啟動育成',
+      text_style: text_style.ELLIPSIS,
+      text: '點擊暴龍開啟 DMC 育成',
       show_level: show_level.ONLY_NORMAL,
     })
 
@@ -242,7 +243,7 @@ WatchFace({
     } catch (_e) {}
     this.batterySensor.onChange(this.onBattCb)
 
-    // Lifecycle delegate for resume/pause (stops animation timer when screen off or away)
+    // Lifecycle delegate for resume/pause
     createWidget(widget.WIDGET_DELEGATE, {
       resume_call: () => {
         this.refreshSync()
@@ -267,20 +268,22 @@ WatchFace({
       const speciesId = store.getString('speciesId', '')
       if (!speciesId) return null
       return {
+        version: store.getInt('version', 1),
         speciesId,
         nameZh: store.getString('nameZh', ''),
         stage: store.getInt('stage', 0),
-        hunger: store.getInt('hunger', 3),
-        strength: store.getInt('strength', 3),
+        hunger: store.getInt('hunger', 0),
+        strength: store.getInt('strength', 0),
+        dp: store.getInt('dp', 0),
+        maxDp: store.getInt('maxDp', 15),
         poopCount: store.getInt('poopCount', 0),
         isSick: store.getInt('isSick', 0),
         isSleeping: store.getInt('isSleeping', 0),
-        zoneName: store.getString('zoneName', '數位草原'),
-        zoneSteps: store.getInt('zoneSteps', 0),
-        zoneReq: store.getInt('zoneReq', 500),
+        isFrozen: store.getInt('isFrozen', 0),
         hasAlert: store.getInt('hasAlert', 0),
-        hasEncounter: store.getInt('hasEncounter', 0),
-        evoReady: store.getInt('evoReady', 0),
+        winRate: store.getInt('winRate', 0),
+        zoneName: store.getString('zoneName', 'V1 A1'),
+        canJogress: store.getInt('canJogress', 0),
       }
     } catch (_e) {
       return null
@@ -297,10 +300,19 @@ WatchFace({
       const s = this.syncData.strength
       this.w.petPill.setProperty(
         prop.TEXT,
-        `${this.syncData.nameZh} · ${stageTxt}  飽${h} 力${s}`
+        `V${this.syncData.version} ${this.syncData.nameZh}·${stageTxt} 飽${h}筋${s}`
       )
 
-      if (this.syncData.isSick) {
+      if (this.syncData.isFrozen) {
+        this.w.alertIcon.setProperty(prop.MORE, {
+          x: 318,
+          y: 162,
+          w: 32,
+          h: 32,
+          src: 'icons/freeze_sm.png',
+        })
+        this.w.alertIcon.setProperty(prop.VISIBLE, true)
+      } else if (this.syncData.isSick) {
         this.w.alertIcon.setProperty(prop.MORE, {
           x: 318,
           y: 162,
@@ -318,7 +330,7 @@ WatchFace({
           src: 'icons/zzz_sm.png',
         })
         this.w.alertIcon.setProperty(prop.VISIBLE, true)
-      } else if (this.syncData.hasAlert || this.syncData.evoReady) {
+      } else if (this.syncData.hasAlert || this.syncData.canJogress) {
         this.w.alertIcon.setProperty(prop.MORE, {
           x: 318,
           y: 162,
@@ -333,14 +345,15 @@ WatchFace({
 
       this.w.poopIcon.setProperty(prop.VISIBLE, this.syncData.poopCount > 0)
 
-      if (this.syncData.evoReady) {
-        this.w.zoneText.setProperty(prop.TEXT, '★ 可進化！點擊開啟 ★')
-      } else if (this.syncData.hasEncounter) {
-        this.w.zoneText.setProperty(prop.TEXT, '! 發現敵人・點擊對戰 !')
+      if (this.syncData.canJogress) {
+        this.w.zoneText.setProperty(prop.TEXT, '★ 可合體！Alter-S 啟動 ★')
+      } else if (this.syncData.isFrozen) {
+        this.w.zoneText.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 點擊解凍')
       } else {
+        const dpTxt = this.syncData.maxDp > 0 ? `DP ${this.syncData.dp}/${this.syncData.maxDp}` : '孵化育成中'
         this.w.zoneText.setProperty(
           prop.TEXT,
-          `${this.syncData.zoneName} ${this.syncData.zoneSteps}/${this.syncData.zoneReq}`
+          `${this.syncData.zoneName} · ${dpTxt} · 勝${this.syncData.winRate}%`
         )
       }
     } else {
@@ -349,7 +362,7 @@ WatchFace({
       this.w.petPill.setProperty(prop.TEXT, `${fb.nameZh} · ${STAGE_LABEL[fb.stage]}`)
       this.w.alertIcon.setProperty(prop.VISIBLE, false)
       this.w.poopIcon.setProperty(prop.VISIBLE, false)
-      this.w.zoneText.setProperty(prop.TEXT, '點擊暴龍開啟育成')
+      this.w.zoneText.setProperty(prop.TEXT, '點擊暴龍開啟 DMC Ver.1&2')
     }
 
     // Update AOD outline sprite to match current companion
@@ -456,8 +469,8 @@ WatchFace({
     const batt = this.getBattery()
 
     let stepPct = Math.min(100, Math.round((steps / target) * 100))
-    if (this.syncData && this.syncData.zoneReq > 0) {
-      stepPct = Math.min(100, Math.round((this.syncData.zoneSteps / this.syncData.zoneReq) * 100))
+    if (this.syncData && this.syncData.maxDp > 0) {
+      stepPct = Math.min(100, Math.round((this.syncData.dp / this.syncData.maxDp) * 100))
     }
 
     this.w.stepArc.setProperty(prop.MORE, {
@@ -467,7 +480,7 @@ WatchFace({
       start_angle: 222,
       end_angle: 318,
       line_width: 8,
-      color: 0x00e5ff,
+      color: this.syncData && this.syncData.isFrozen ? 0x60a5fa : 0x00e5ff,
       level: stepPct,
     })
 
@@ -487,12 +500,13 @@ WatchFace({
   },
 
   renderPetFrame() {
+    const f = this.syncData && this.syncData.isFrozen ? 0 : this.frame
     this.w.petSprite.setProperty(prop.MORE, {
       x: 176,
       y: 162,
       w: 128,
       h: 128,
-      src: `sprites/${this.activeSpeciesId}_${this.frame}.png`,
+      src: `sprites/${this.activeSpeciesId}_${f}.png`,
     })
   },
 

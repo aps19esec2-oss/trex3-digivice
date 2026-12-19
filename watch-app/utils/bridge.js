@@ -10,11 +10,11 @@ import {
 import {
   createInitialState,
   hydrateState,
-  applyOfflineTime,
+  tickTime,
   getWatchfaceSnapshot,
 } from './engine'
 
-const STORAGE_KEY = 'digivice_state_v1'
+const STORAGE_KEY = 'digivice_state_v2'
 const SHARE_SCOPE = 'digivice-sync'
 
 let _storage = null
@@ -82,31 +82,33 @@ export function publishWatchfaceSnapshot(state) {
   const shared = getShared()
   if (!shared || !state) return
   try {
-    const snap = getWatchfaceSnapshot(state)
+    const snap = getWatchfaceSnapshot(state, Date.now())
+    shared.putInt('version', snap.version)
     shared.putString('speciesId', String(snap.speciesId))
     shared.putString('nameZh', String(snap.nameZh))
     shared.putInt('stage', snap.stage)
+    shared.putString('attr', String(snap.attr))
     shared.putInt('hunger', snap.hunger)
     shared.putInt('strength', snap.strength)
+    shared.putInt('dp', snap.dp)
+    shared.putInt('maxDp', snap.maxDp)
     shared.putInt('poopCount', snap.poopCount)
     shared.putInt('isSick', snap.isSick)
     shared.putInt('isSleeping', snap.isSleeping)
+    shared.putInt('isFrozen', snap.isFrozen)
+    shared.putInt('hasAlert', snap.hasAlert)
+    shared.putInt('winRate', snap.winRate)
     shared.putInt('zoneIndex', snap.zoneIndex)
     shared.putString('zoneName', String(snap.zoneName))
-    shared.putInt('zoneSteps', snap.zoneSteps)
-    shared.putInt('zoneReq', snap.zoneReq)
-    shared.putInt('hasAlert', snap.hasAlert)
-    shared.putInt('hasEncounter', snap.hasEncounter)
-    shared.putInt('evoReady', snap.evoReady)
-    shared.putInt('totalWins', snap.totalWins)
-    shared.putInt64('updatedAt', snap.updatedAt)
+    shared.putString('selectedBg', String(snap.selectedBg))
+    shared.putInt('canJogress', snap.canJogress)
+    shared.putInt64('updatedAt', Date.now())
   } catch (_e) {}
 }
 
 export function loadState() {
   const nowMs = Date.now()
   const steps = readWatchSteps()
-  const hr = readWatchHeartRate()
   let state = null
   try {
     const store = getStorage()
@@ -119,10 +121,9 @@ export function loadState() {
     state = null
   }
   if (!state) {
-    state = createInitialState('egg_flame', nowMs, steps)
+    state = createInitialState(1, nowMs)
   }
-  applyOfflineTime(state, nowMs, steps)
-  if (hr > 0) state.heartRate = hr
+  tickTime(state, nowMs, steps)
   saveState(state)
   return state
 }

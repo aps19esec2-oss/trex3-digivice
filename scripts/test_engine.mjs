@@ -1,253 +1,267 @@
 import assert from 'node:assert/strict';
-import { SPECIES, SPECIES_ORDER, getAttrMultiplier, getSpecies } from '../shared/species.js';
-import { ZONES } from '../shared/zones.js';
+import {
+  STAGE,
+  SPECIES,
+  SPECIES_ORDER,
+  DEX_SPECIES,
+  getAttrAdvantage,
+  pickNaturalEvolution,
+} from '../shared/species.js';
+import { QUEST_AREAS_V1, QUEST_AREAS_V2 } from '../shared/quests.js';
 import {
   createInitialState,
-  hydrateState,
-  hatchEgg,
+  tickTime,
   feedMeat,
   feedProtein,
-  completeTraining,
   cleanPoop,
   healPet,
   toggleLights,
-  addSteps,
-  syncWatchSteps,
-  applyOfflineTime,
-  evaluateEvolution,
-  triggerEvolution,
-  selectZone,
+  toggleColdMode,
+  backupAndSwap,
+  canJogress,
+  triggerJogress,
+  getNextV1TrainPattern,
+  finishV1Training,
+  finishV2Training,
+  getEffectivePower,
+  calcHitRate,
+  resolveSingleBattle,
+  runQuestArea,
   rebirth,
-  createBattle,
-  resolveBattleRound,
-  finalizeBattle,
+  syncWatchSteps,
   getWatchfaceSnapshot,
 } from '../shared/engine.js';
 
 let passed = 0;
 function test(name, fn) {
-  fn();
-  passed += 1;
-  console.log(`  PASS  ${name}`);
+  try {
+    fn();
+    console.log(`  PASS  ${name}`);
+    passed += 1;
+  } catch (err) {
+    console.error(`  FAIL  ${name}`);
+    console.error(err);
+    process.exitCode = 1;
+  }
 }
 
-console.log('Running T-Rex 3 Digivice engine tests...');
+console.log('Running DMC Ver.1 & Ver.2 engine tests...');
 
-test('22 species & 7 zones integrity', () => {
-  assert.equal(SPECIES_ORDER.length, 22);
-  assert.equal(ZONES.length, 7);
-  for (const id of SPECIES_ORDER) {
-    const sp = SPECIES[id];
-    assert.ok(sp, `missing ${id}`);
-    assert.ok(sp.nameZh.length > 0);
-    for (const evo of sp.evolutions) {
-      assert.ok(SPECIES[evo.targetId], `invalid evo target ${evo.targetId} on ${id}`);
+test('35 unique Digimon + 2 eggs & 16 Quest Areas integrity', () => {
+  assert.equal(DEX_SPECIES.length, 35);
+  assert.equal(SPECIES_ORDER.length, 37);
+  assert.equal(QUEST_AREAS_V1.length, 8);
+  assert.equal(QUEST_AREAS_V2.length, 8);
+  for (const area of [...QUEST_AREAS_V1, ...QUEST_AREAS_V2]) {
+    assert.ok(area.rounds.length >= 3);
+    for (const r of area.rounds) {
+      assert.ok(SPECIES[r.enemyId], `Missing enemy ${r.enemyId}`);
     }
   }
 });
 
-test('Attribute triangle multipliers', () => {
-  assert.equal(getAttrMultiplier('VACCINE', 'VIRUS'), 1.25);
-  assert.equal(getAttrMultiplier('VIRUS', 'DATA'), 1.25);
-  assert.equal(getAttrMultiplier('DATA', 'VACCINE'), 1.25);
-  assert.equal(getAttrMultiplier('VIRUS', 'VACCINE'), 0.85);
-  assert.equal(getAttrMultiplier('DATA', 'VIRUS'), 0.85);
-  assert.equal(getAttrMultiplier('VACCINE', 'DATA'), 0.85);
-  assert.equal(getAttrMultiplier('FREE', 'VIRUS'), 1.0);
+test('DMC attribute triangle (+5% / -5% / 0%)', () => {
+  assert.equal(getAttrAdvantage('Va', 'Vi'), 5);
+  assert.equal(getAttrAdvantage('Vi', 'Da'), 5);
+  assert.equal(getAttrAdvantage('Da', 'Va'), 5);
+  assert.equal(getAttrAdvantage('Vi', 'Va'), -5);
+  assert.equal(getAttrAdvantage('Fr', 'Vi'), 0);
 });
 
-test('Hatching egg & flame line evolution', () => {
-  const t0 = new Date(2026, 11, 19, 10, 0, 0).getTime();
-  const s = createInitialState('egg_flame', t0, 1000);
-  const h = hatchEgg(s, t0);
-  assert.equal(h.ok, true);
-  assert.equal(s.speciesId, 'embermon');
-  assert.ok(s.discovered.includes('embermon'));
+test('Egg hatches in 8s -> Botamon (V1) / Punimon (V2) -> Koromon / Tsunomon in 10m', () => {
+  const t0 = new Date('2026-12-19T10:00:00Z').getTime();
+  const s1 = createInitialState(1, t0);
+  tickTime(s1, t0 + 9000);
+  assert.equal(s1.active.speciesId, 'botamon');
+  assert.equal(s1.active.hunger, 0); // Hungry on hatch!
+  feedMeat(s1, t0 + 10000);
+  tickTime(s1, t0 + 10000 + 10 * 60 * 1000);
+  assert.equal(s1.active.speciesId, 'koromon');
 
-  // Advance 15 min -> korodino ready
-  applyOfflineTime(s, t0 + 15 * 60000);
-  assert.equal(s.evoReadyTarget, 'korodino');
-  const e1 = triggerEvolution(s, t0 + 15 * 60000);
-  assert.equal(e1.ok, true);
-  assert.equal(s.speciesId, 'korodino');
-
-  // Keep clean & advance 60 min -> pyrorex
-  s.hunger = 4;
-  s.strength = 4;
-  s.stageMistakes = 0;
-  s.stageMinutes = 60;
-  assert.equal(evaluateEvolution(s), 'pyrorex');
-  triggerEvolution(s, t0 + 75 * 60000);
-  assert.equal(s.speciesId, 'pyrorex');
+  const s2 = createInitialState(2, t0);
+  tickTime(s2, t0 + 9000);
+  assert.equal(s2.active.speciesId, 'punimon');
+  feedMeat(s2, t0 + 10000);
+  tickTime(s2, t0 + 10000 + 10 * 60 * 1000);
+  assert.equal(s2.active.speciesId, 'tsunomon');
 });
 
-test('Frost egg branch & bad-care sludgemon -> kinggoo redemption', () => {
-  const t0 = new Date(2026, 11, 19, 10, 0, 0).getTime();
-  const s = createInitialState('egg_frost', t0, 0);
-  hatchEgg(s, t0);
-  assert.equal(s.speciesId, 'puffmon');
-  s.stageMinutes = 15;
-  assert.equal(evaluateEvolution(s), 'tsunocub');
-  triggerEvolution(s, t0 + 15 * 60000);
-  s.stageMistakes = 4;
-  s.stageMinutes = 60;
-  assert.equal(evaluateEvolution(s), 'aquafin');
-  triggerEvolution(s, t0 + 75 * 60000);
-  // 5+ mistakes -> sludgemon
-  s.stageMistakes = 5;
-  s.stageMinutes = 360;
-  assert.equal(evaluateEvolution(s), 'sludgemon');
-  triggerEvolution(s, t0 + 500 * 60000);
-  assert.equal(s.speciesId, 'sludgemon');
-  // Redemption! 3+ wins & 1500+ steps -> kinggoo
-  s.stageWins = 3;
-  s.stageSteps = 1600;
-  s.stageMinutes = 720;
-  assert.equal(evaluateEvolution(s), 'kinggoo');
+test('Exact DMC Ver.1 Stage III -> IV branches (Greymon, Devimon, Tyranomon, Meramon, Airdramon, Seadramon, Numemon)', () => {
+  assert.equal(pickNaturalEvolution({ speciesId: 'agumon', careMistakes: 2, trainCount: 32, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'greymon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'agumon', careMistakes: 2, trainCount: 10, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'devimon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'agumon', careMistakes: 4, trainCount: 10, overfeedCount: 3, sleepDisturbances: 2 }).nextId, 'tyranomon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'agumon', careMistakes: 4, trainCount: 20, overfeedCount: 3, sleepDisturbances: 5 }).nextId, 'meramon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'betamon', careMistakes: 1, trainCount: 48, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'devimon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'betamon', careMistakes: 4, trainCount: 12, overfeedCount: 2, sleepDisturbances: 9 }).nextId, 'airdramon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'betamon', careMistakes: 4, trainCount: 12, overfeedCount: 4, sleepDisturbances: 3 }).nextId, 'seadramon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'betamon', careMistakes: 4, trainCount: 32, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'numemon');
 });
 
-test('Secret mega aegisknight evolution', () => {
-  const t0 = new Date(2026, 11, 19, 10, 0, 0).getTime();
-  const s = createInitialState('egg_flame', t0, 0);
-  s.speciesId = 'metalrex';
-  s.stageMistakes = 0;
-  s.stageWins = 8;
-  s.stageSteps = 3200;
-  s.stageMinutes = 1080;
-  assert.equal(evaluateEvolution(s), 'aegisknight');
+test('Exact DMC Ver.2 Stage III -> IV branches (Kabuterimon, Angemon, Garurumon, Yukidarumon, Birdramon, Whamon, Vegimon)', () => {
+  assert.equal(pickNaturalEvolution({ speciesId: 'gabumon', careMistakes: 0, trainCount: 48, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'kabuterimon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'gabumon', careMistakes: 1, trainCount: 20, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'angemon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'gabumon', careMistakes: 4, trainCount: 16, overfeedCount: 3, sleepDisturbances: 2 }).nextId, 'garurumon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'gabumon', careMistakes: 4, trainCount: 35, overfeedCount: 3, sleepDisturbances: 4 }).nextId, 'yukidarumon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'elecmon', careMistakes: 2, trainCount: 10, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'birdramon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'elecmon', careMistakes: 4, trainCount: 20, overfeedCount: 6, sleepDisturbances: 2 }).nextId, 'whamon');
+  assert.equal(pickNaturalEvolution({ speciesId: 'elecmon', careMistakes: 5, trainCount: 2, overfeedCount: 0, sleepDisturbances: 0 }).nextId, 'vegimon');
 });
 
-test('Feed meat, overfeed protein, poop -> clean, sickness -> heal', () => {
-  const t0 = new Date(2026, 11, 19, 12, 0, 0).getTime();
-  const s = createInitialState('egg_flame', t0, 0);
-  hatchEgg(s, t0);
-  s.hunger = 0;
-  for (let i = 0; i < 4; i += 1) {
-    assert.equal(feedMeat(s).ok, true);
+test('Stage IV -> V & V -> VI battle win-rate tiers & ShinMonzaemon/Ebemon', () => {
+  // 80% win rate + 15 battles -> 100% evo
+  const r1 = pickNaturalEvolution({ speciesId: 'greymon', careMistakes: 2, stageBattles: 15, totalBattles: 20, totalWins: 16 }, () => 0.99);
+  assert.equal(r1.nextId, 'metalgreymon_vi');
+  // Stage V -> VI requires M <= 1
+  const r2 = pickNaturalEvolution({ speciesId: 'monzaemon', careMistakes: 1, stageBattles: 15, totalBattles: 20, totalWins: 18 }, () => 0.99);
+  assert.equal(r2.nextId, 'shinmonzaemon');
+  const r3 = pickNaturalEvolution({ speciesId: 'monzaemon', careMistakes: 2, stageBattles: 15, totalBattles: 20, totalWins: 20 }, () => 0.01);
+  assert.equal(r3.nextId, null);
+  const r4 = pickNaturalEvolution({ speciesId: 'vademon', careMistakes: 0, stageBattles: 15, totalBattles: 20, totalWins: 18 }, () => 0.99);
+  assert.equal(r4.nextId, 'ebemon');
+});
+
+test('Ver.1 High/Low pattern training & Ver.2 Power Meter training', () => {
+  const t0 = new Date('2026-12-19T12:00:00Z').getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'agumon';
+  s.active.stage = STAGE.CHILD;
+  s.active.strength = 1;
+  s.active.weight = 25;
+
+  const { pattern } = getNextV1TrainPattern(s);
+  const res1 = finishV1Training(s, pattern, t0);
+  assert.equal(res1.success, true);
+  assert.equal(res1.hits, 5);
+  assert.equal(s.active.strength, 2);
+  assert.equal(s.active.weight, 24);
+
+  const res2 = finishV2Training(s, 95, t0);
+  assert.equal(res2.success, true);
+  assert.equal(s.active.strength, 3);
+  const res3 = finishV2Training(s, 40, t0);
+  assert.equal(res3.success, false);
+  assert.equal(s.active.trainCount, 3); // Failed training still counts!
+});
+
+test('Overfeed (+10 meat past full), Protein Overdose (+1 DP per 4), Poop & Heal', () => {
+  const t0 = new Date('2026-12-19T12:00:00Z').getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'agumon';
+  s.active.stage = STAGE.CHILD;
+  s.active.hunger = 4;
+  s.active.dp = 10;
+
+  for (let i = 0; i < 9; i += 1) {
+    const r = feedMeat(s, t0);
+    assert.equal(r.overfed, false);
   }
-  assert.equal(s.hunger, 4);
-  assert.equal(s.poopCount, 1);
-  assert.equal(cleanPoop(s).ok, true);
-  assert.equal(s.poopCount, 0);
+  const r10 = feedMeat(s, t0);
+  assert.equal(r10.overfed, true);
+  assert.equal(s.active.overfeedCount, 1);
 
-  s.strength = 4;
-  s.weight = 35;
-  const ov = feedProtein(s);
-  assert.equal(ov.ok, true);
-  assert.equal(s.isSick, true);
-  assert.equal(healPet(s).ok, true);
-  assert.equal(s.isSick, false);
+  for (let i = 0; i < 4; i += 1) feedProtein(s, t0);
+  assert.equal(s.active.dp, 11);
+  assert.equal(s.active.proteinOverdose, 1);
+
+  s.active.poopCount = 5;
+  assert.equal(cleanPoop(s).cleaned, 5);
+  assert.equal(s.active.poopCount, 0);
 });
 
-test('Offline 6h & 24h catch-up (hunger decay, poop, sleep/lights)', () => {
-  const dayStart = new Date(2026, 11, 19, 9, 0, 0).getTime();
-  const s = createInitialState('egg_flame', dayStart, 0);
-  hatchEgg(s, dayStart);
-  s.speciesId = 'pyrorex';
-  s.stageMinutes = 0;
-  s.hunger = 4;
-  s.strength = 4;
+test('Cold Mode freezes aging, hunger, poop & evolution completely', () => {
+  const t0 = new Date('2026-12-19T10:00:00Z').getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'agumon';
+  s.active.stage = STAGE.CHILD;
+  s.active.hunger = 4;
+  s.active.strength = 4;
+  toggleColdMode(s, t0);
+  assert.equal(s.active.isFrozen, true);
 
-  // 6 hours awake (09:00 -> 15:00)
-  applyOfflineTime(s, dayStart + 6 * 3600000);
-  assert.ok(s.hunger < 4, 'hunger should decay');
-  assert.ok(s.poopCount >= 2, 'poop should accumulate');
-
-  // Test bedtime with lights on triggers mistake
-  const night = new Date(2026, 11, 19, 22, 0, 0).getTime();
-  const s2 = createInitialState('egg_flame', night, 0);
-  hatchEgg(s2, night);
-  s2.speciesId = 'pyrorex';
-  s2.lastTickMs = night;
-  s2.lightsOff = false;
-  applyOfflineTime(s2, night + 60 * 60000);
-  assert.equal(s2.isSleeping, true);
-  assert.ok(s2.careMistakes >= 1, 'leaving lights on past bedtime should add mistake');
-
-  // Turn lights off
-  const res = toggleLights(s2, night + 60 * 60000);
-  assert.equal(res.ok, true);
-  assert.equal(s2.lightsOff, true);
+  tickTime(s, t0 + 48 * 60 * 60 * 1000);
+  assert.equal(s.active.speciesId, 'agumon');
+  assert.equal(s.active.hunger, 4);
+  assert.equal(s.active.poopCount, 0);
+  assert.equal(s.active.careMistakes, 0);
 });
 
-test('Step sync, midnight reset, wild encounter & Boss unlock', () => {
-  const t0 = new Date(2026, 11, 19, 10, 0, 0).getTime();
-  const s = createInitialState('egg_flame', t0, 1000);
-  hatchEgg(s, t0);
-  // Same day walk +200 steps -> triggers wild encounter in Zone 0 (500 req, 35% = 175)
-  const r1 = syncWatchSteps(s, 1200);
-  assert.equal(r1.delta, 200);
-  assert.equal(s.zoneSteps, 200);
-  assert.ok(s.pendingEncounter && s.pendingEncounter.type === 'wild');
+test('Backup Slot swaps Ver.1/Ver.2 and triggers solo Omegamon Alter-S Jogress', () => {
+  const t0 = new Date('2026-12-19T12:00:00Z').getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'blitzgreymon';
+  s.active.stage = STAGE.ULTIMATE;
+  s.active.traitedEgg = true;
 
-  // Midnight reset (watch reports 150 steps < 1200)
-  const r2 = syncWatchSteps(s, 150);
-  assert.equal(r2.delta, 150);
-  assert.equal(s.zoneSteps, 350);
+  // Backup BlitzGreymon -> spawns Ver.2 egg
+  const b1 = backupAndSwap(s, 2, t0);
+  assert.equal(b1.ok, true);
+  assert.equal(s.active.speciesId, 'egg_v2');
+  assert.equal(s.backup.speciesId, 'blitzgreymon');
 
-  // Reach 500 -> boss encounter!
-  const r3 = addSteps(s, 160);
-  assert.ok(r3.triggered && r3.triggered.type === 'boss');
+  // Raise Ver.2 active to CresGarurumon -> Jogress!
+  s.active.speciesId = 'cresgarurumon';
+  s.active.stage = STAGE.ULTIMATE;
+  assert.equal(canJogress(s), true);
+  const jog = triggerJogress(s, t0);
+  assert.equal(jog.ok, true);
+  assert.equal(s.active.speciesId, 'omegamon_alters');
+  assert.equal(s.active.stage, STAGE.ULTRA);
+  assert.equal(s.backup.speciesId, 'blitzgreymon'); // Backup preserved!
 });
 
-test('Training boosts strength & effort', () => {
-  const t0 = Date.now();
-  const s = createInitialState('egg_flame', t0, 0);
-  hatchEgg(s, t0);
-  s.strength = 2;
-  const rFail = completeTraining(s, 20);
-  assert.equal(rFail.success, false);
-  const rWin = completeTraining(s, 92);
-  assert.equal(rWin.success, true);
-  assert.equal(s.strength, 3);
-  assert.equal(s.effort, 2);
-  assert.equal(s.trainCount, 1);
+test('Power bonus, DMC HitRate formula, Quest Area clear unlocks BG & Step-to-DP', () => {
+  const t0 = new Date('2026-12-19T12:00:00Z').getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'greymon';
+  s.active.stage = STAGE.ADULT;
+  s.active.strength = 4;
+  s.active.traitedEgg = true;
+  s.active.dp = 20;
+
+  // Base 65 + 8 (full str) + 8 (traited) = 81
+  assert.equal(getEffectivePower(s.active), 81);
+  // Greymon (Va, 81) vs Betamon (Vi, 15): round(8100/96) + 5 = 84 + 5 = 89%
+  assert.equal(calcHitRate(81, 'Va', 15, 'Vi'), 89);
+
+  // Run Area 1 with deterministic high-roll wins (rng returning 0.35 hits at 89% and misses injury? Let's control rng cleanly)
+  let seq = 0;
+  const fixedRng = () => {
+    // Alternating low for player hits, high for enemy misses & no injury
+    const vals = [0.05, 0.99, 0.05, 0.99, 0.05, 0.99, 0.99];
+    return vals[seq++ % vals.length];
+  };
+  const q = runQuestArea(s, 1, 1, t0, fixedRng);
+  assert.equal(q.ok, true);
+  assert.equal(q.cleared, true);
+  assert.equal(s.quests.v1Cleared, 1);
+  assert.ok(s.meta.unlockedBgs.includes('grid'));
+
+  // Step-to-DP: +2 DP per 1000 steps
+  s.active.dp = 10;
+  syncWatchSteps(s, 2500, t0);
+  assert.equal(s.active.dp, 14);
+
+  const snap = getWatchfaceSnapshot(s, t0);
+  assert.equal(snap.speciesId, 'greymon');
+  assert.equal(snap.dp, 14);
 });
 
-test('Battle charge, Giga Burst, Boss victory unlocks Zone 1', () => {
-  const t0 = Date.now();
-  const s = createInitialState('egg_flame', t0, 0);
-  hatchEgg(s, t0);
-  s.speciesId = 'warblazemon';
-  s.effort = 10;
-  s.pendingEncounter = { type: 'boss', zoneId: 0, enemyId: 'blazereign' };
-  const b = createBattle(s, 'boss', 'blazereign');
-  let guard = 0;
-  while (!b.finished && guard < 10) {
-    resolveBattleRound(b, 100); // Giga Burst!
-    guard += 1;
-  }
-  assert.equal(b.finished, true);
-  assert.equal(b.won, true);
-  assert.ok(b.log[0].isGiga);
-  const fin = finalizeBattle(s, b);
-  assert.equal(fin.unlockedNext, true);
-  assert.equal(s.unlockedZone, 1);
-  assert.equal(s.pendingEncounter, null);
-  assert.equal(selectZone(s, 1).ok, true);
-  assert.equal(selectZone(s, 2).ok, false);
-});
+test('Rebirth inherits Traited Egg & preserves Dex/Quests', () => {
+  const t0 = new Date('2026-12-19T12:00:00Z').getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'metalgreymon_vi';
+  s.active.stage = STAGE.PERFECT;
+  s.active.isDead = true;
+  s.active.traitedEggDrop = true;
+  s.meta.discovered.push('metalgreymon_vi');
+  s.quests.v1Cleared = 4;
 
-test('Rebirth preserves discovered Dex & zones + snapshot', () => {
-  const t0 = Date.now();
-  const s = createInitialState('egg_flame', t0, 500);
-  hatchEgg(s, t0);
-  s.discovered.push('pyrorex', 'warblazemon');
-  s.unlockedZone = 2;
-  s.clearedBosses = [0, 1];
-  const snap = getWatchfaceSnapshot(s);
-  assert.equal(snap.speciesId, 'embermon');
-
-  const rb = rebirth(s, 'egg_frost', t0 + 1000);
-  assert.equal(rb.state.speciesId, 'egg_frost');
-  assert.ok(rb.state.discovered.includes('warblazemon'));
-  assert.ok(rb.state.discovered.includes('egg_frost'));
-  assert.equal(rb.state.unlockedZone, 2);
-  assert.deepEqual(rb.state.clearedBosses, [0, 1]);
-
-  // Hydration sanity
-  const rehydrated = hydrateState(JSON.parse(JSON.stringify(rb.state)), t0 + 2000);
-  assert.equal(rehydrated.speciesId, 'egg_frost');
+  const rb = rebirth(s, 2, t0);
+  assert.equal(rb.traitedEgg, true);
+  assert.equal(s.active.speciesId, 'egg_v2');
+  assert.equal(s.active.traitedEgg, true);
+  assert.equal(s.quests.v1Cleared, 4);
+  assert.ok(s.meta.discovered.includes('metalgreymon_vi'));
 });
 
 console.log(`\nAll ${passed} tests passed!`);

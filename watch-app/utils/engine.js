@@ -1,800 +1,879 @@
-// Pure deterministic Digivice game engine (zero DOM / zero Zepp OS imports)
-import { SPECIES, getSpecies, getAttrMultiplier } from './species.js';
-import { ZONES, getZone } from './zones.js';
+// Digital Monster COLOR (DMC) Ver.1 & Ver.2 Deterministic Engine
+// Pure JS (Zero DOM/Zepp API dependencies) — shared across T-Rex 3 Watch App & Web Simulator
 
-export const SAVE_VERSION = 1;
-const SLICE_MIN = 15;
-const MAX_CATCHUP_MIN = 72 * 60; // 72 hours cap for QuickJS safety
+import {
+  STAGE,
+  STAGE_NAMES,
+  STAGE_EVO_MS,
+  STAGE_POWER_BONUS,
+  STAGE_POOP_MS,
+  SPECIES,
+  DEX_SPECIES,
+  getSpecies,
+  getAttrAdvantage,
+  pickNaturalEvolution,
+} from './species.js';
+import { getQuestArea, getTimeOfDayPhase, BACKGROUNDS } from './quests.js';
 
-function addUnique(list, value) {
-  if (list.indexOf(value) === -1) {
-    list.push(value);
-  }
+export const SCHEMA_VERSION = 2;
+
+// Exact DMC Ver.1 10-round repeating training pattern (H = High / UP, L = Low / DOWN)
+// Humulos DMC Manual verified: 01 BBBAA, 02 ABABB, 03 BABBA, 04 ABBAB, 05 AAABA,
+//                              06 BBAAB, 07 ABBBA, 08 BAABB, 09 BABAB, 10 ABAAA
+// (where A = High attack, B = Low attack; matching the winning move scores a hit)
+export const V1_TRAIN_PATTERNS = [
+  'LLLHH',
+  'HLHLL',
+  'LHLLH',
+  'HLLHL',
+  'HHHLH',
+  'LLHHL',
+  'HLLLH',
+  'LHHLL',
+  'LHLHL',
+  'HLHHH',
+];
+
+const HOUR_MS = 60 * 60 * 1000;
+const MIN_MS = 60 * 1000;
+const MAX_CATCHUP_MS = 72 * HOUR_MS;
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
 }
 
-export function createInitialState(eggId = 'egg_flame', nowMs = Date.now(), watchSteps = 0) {
-  const validEgg = SPECIES[eggId] && SPECIES[eggId].stage === 0 ? eggId : 'egg_flame';
+function dateKeyOf(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function createPetSlot(version = 1, nowMs = Date.now(), traitedEgg = false) {
+  const eggId = version === 2 ? 'egg_v2' : 'egg_v1';
   return {
-    version: SAVE_VERSION,
-    speciesId: validEgg,
-    eggChoice: validEgg,
-    hatchedAtMs: nowMs,
-    stageStartedAtMs: nowMs,
-    lastTickMs: nowMs,
-    ageMinutes: 0,
-    stageMinutes: 0,
-    hunger: 3,
-    strength: 3,
+    version: version === 2 ? 2 : 1,
+    speciesId: eggId,
+    stage: STAGE.EGG,
+    traitedEgg: !!traitedEgg,
+    bornAt: nowMs,
+    stageElapsedMs: 0,
+    ageDays: 0,
+    lastAgeDateKey: dateKeyOf(nowMs),
     weight: 5,
-    dp: 20,
-    maxDp: 20,
-    effort: 0,
-    mealsSincePoop: 0,
+    hunger: 4,
+    strength: 4,
+    overfeedExtraMeat: 0,
+    overfeedBuffer: 0,
+    overfeedCount: 0,
+    hungerProgressMs: 0,
+    strengthProgressMs: 0,
+    poopProgressMs: 0,
     poopCount: 0,
-    isSick: false,
-    sickMinutes: 0,
-    sickDosesNeeded: 0,
-    lightsOff: false,
-    isSleeping: false,
-    careMistakes: 0,
-    stageMistakes: 0,
     trainCount: 0,
-    stageTrain: 0,
-    totalBattles: 0,
-    totalWins: 0,
+    careMistakes: 0,
+    sleepDisturbances: 0,
+    proteinCount: 0,
+    proteinOverdose: 0,
+    dp: 0,
+    isInjured: false,
+    injuryDosesLeft: 0,
+    injuryCount: 0,
+    injuredSinceMs: 0,
+    isSleeping: false,
+    lightsOff: false,
+    sleepStartedMs: 0,
+    disturbedUntilMs: 0,
+    sleepCallSentDateKey: '',
+    isFrozen: false,
+    callHungerAtMs: 0,
+    callStrengthAtMs: 0,
+    callSleepAtMs: 0,
+    hungerMissedThisEmpty: false,
+    strengthMissedThisEmpty: false,
+    emptySinceMs: 0,
     stageBattles: 0,
     stageWins: 0,
-    totalSteps: 0,
-    stageSteps: 0,
-    stepEvoCredit: 0,
-    lastWatchSteps: Math.max(0, Math.floor(watchSteps || 0)),
-    currentZone: 0,
-    unlockedZone: 0,
-    zoneSteps: 0,
-    clearedBosses: [],
-    lastEncounterStepMark: 0,
-    pendingEncounter: null,
-    evoReadyTarget: null,
-    discovered: [validEgg],
-    alive: true,
-    careAlert: false,
-    hungerZeroMin: 0,
-    poopFullMin: 0,
-    lightsBadMin: 0,
-    decayHungerMin: 0,
-    decayStrMin: 0,
-    poopTimerMin: 0,
-    heartRate: 72,
-    lastEventMsg: '歡迎來到 T-Rex 暴龍機！',
+    totalBattles: 0,
+    totalWins: 0,
+    isDead: false,
+    deathReason: '',
+    traitedEggDrop: false,
+    lastEvoId: null,
+  };
+}
+
+export function createInitialState(version = 1, nowMs = Date.now()) {
+  const pet = createPetSlot(version, nowMs, false);
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    lastTickMs: nowMs,
+    active: pet,
+    backup: null,
+    settings: {
+      speedMultiplier: 1,   // 1 = Authentic DMC timers; 2 = 2x watch pace
+      stepDpEnabled: true,  // +2 DP per 1,000 real watch steps
+      selectedBg: version === 2 ? 'desert' : 'grasslands',
+    },
+    quests: {
+      v1Cleared: 0, // 0..8
+      v2Cleared: 0, // 0..8
+    },
+    meta: {
+      discovered: [],
+      unlockedBgs: ['grasslands', 'desert', 'office'],
+      totalWins: 0,
+      totalBattles: 0,
+      v1TrainIdx: 0,
+      lastStepTotal: 0,
+      stepDpRemainder: 0,
+      lastStepDateKey: dateKeyOf(nowMs),
+      heartRate: 72,
+    },
   };
 }
 
 export function hydrateState(raw, nowMs = Date.now()) {
-  if (!raw || typeof raw !== 'object' || !SPECIES[raw.speciesId]) {
-    return createInitialState('egg_flame', nowMs, 0);
+  if (!raw || typeof raw !== 'object' || raw.schemaVersion !== SCHEMA_VERSION || !raw.active) {
+    return createInitialState(1, nowMs);
   }
-  const base = createInitialState(raw.eggChoice || 'egg_flame', nowMs, raw.lastWatchSteps || 0);
-  const merged = Object.assign({}, base, raw);
-  if (!Array.isArray(merged.discovered)) merged.discovered = [merged.speciesId];
-  if (!Array.isArray(merged.clearedBosses)) merged.clearedBosses = [];
-  addUnique(merged.discovered, merged.speciesId);
-  return merged;
+  const base = createInitialState(raw.active.version || 1, nowMs);
+  const state = {
+    ...base,
+    ...raw,
+    active: { ...base.active, ...raw.active },
+    backup: raw.backup ? { ...createPetSlot(raw.backup.version || 1, nowMs), ...raw.backup } : null,
+    settings: { ...base.settings, ...(raw.settings || {}) },
+    quests: { ...base.quests, ...(raw.quests || {}) },
+    meta: { ...base.meta, ...(raw.meta || {}) },
+  };
+  if (!SPECIES[state.active.speciesId]) {
+    state.active.speciesId = state.active.version === 2 ? 'egg_v2' : 'egg_v1';
+  }
+  return state;
 }
 
-export function isBedtime(species, hour) {
-  const s = species.sleepHour;
-  const w = species.wakeHour;
-  if (s === w) return false;
-  if (s > w) {
-    return hour >= s || hour < w;
+export function markDiscovered(state, speciesId) {
+  if (!speciesId || speciesId === 'egg_v1' || speciesId === 'egg_v2') return;
+  if (!state.meta.discovered.includes(speciesId)) {
+    state.meta.discovered.push(speciesId);
   }
-  return hour >= s && hour < w;
+  const sp = getSpecies(speciesId);
+  if (sp.unlockBg && !state.meta.unlockedBgs.includes(sp.unlockBg)) {
+    state.meta.unlockedBgs.push(sp.unlockBg);
+  }
 }
 
-function getWinRate(wins, battles) {
-  if (!battles || battles <= 0) return 0;
-  return Math.round((wins / battles) * 100);
+export function unlockBackground(state, bgId) {
+  if (bgId && BACKGROUNDS[bgId] && !state.meta.unlockedBgs.includes(bgId)) {
+    state.meta.unlockedBgs.push(bgId);
+  }
 }
 
-function meetsEvolutionReq(state, req) {
-  if (!req) return true;
-  if (typeof req.maxMistakes === 'number' && state.stageMistakes > req.maxMistakes) return false;
-  if (typeof req.minMistakes === 'number' && state.stageMistakes < req.minMistakes) return false;
-  if (typeof req.minTrain === 'number' && state.stageTrain < req.minTrain) return false;
-  if (typeof req.minWins === 'number' && state.stageWins < req.minWins) return false;
-  if (typeof req.minSteps === 'number' && state.stageSteps < req.minSteps) return false;
-  if (typeof req.minBosses === 'number' && state.clearedBosses.length < req.minBosses) return false;
-  if (typeof req.minWinRate === 'number') {
-    const rate = getWinRate(state.stageWins, state.stageBattles);
-    if (rate < req.minWinRate) return false;
-  }
-  return true;
+export function getEffortHearts(pet) {
+  return Math.min(4, Math.floor((pet.trainCount || 0) / 4));
 }
 
-export function evaluateEvolution(state) {
-  if (!state.alive) {
-    state.evoReadyTarget = null;
-    return null;
-  }
-  const sp = getSpecies(state.speciesId);
-  if (!sp.evolutions || sp.evolutions.length === 0) {
-    state.evoReadyTarget = null;
-    return null;
-  }
-  if (state.stageMinutes < sp.evoMinutes) {
-    return null;
-  }
-  for (let i = 0; i < sp.evolutions.length; i += 1) {
-    const evo = sp.evolutions[i];
-    if (meetsEvolutionReq(state, evo.req)) {
-      state.evoReadyTarget = evo.targetId;
-      return evo.targetId;
-    }
-  }
-  return null;
+export function getWinRatio(pet) {
+  const b = pet.totalBattles || 0;
+  if (b <= 0) return 0;
+  return Math.round(((pet.totalWins || 0) * 100) / b);
 }
 
-function updateCareAlert(state) {
-  state.careAlert = Boolean(
-    state.alive &&
-      (state.hunger <= 0 ||
-        state.poopCount >= 4 ||
-        state.isSick ||
-        state.evoReadyTarget ||
-        (state.isSleeping && !state.lightsOff))
-  );
+export function getEffectivePower(pet) {
+  const sp = getSpecies(pet.speciesId);
+  const bonus = STAGE_POWER_BONUS[sp.stage] || 0;
+  let pw = sp.basePower;
+  if (pet.strength >= 4) pw += bonus;
+  if (pet.traitedEgg) pw += bonus;
+  return pw;
 }
 
-export function addSteps(state, deltaSteps) {
-  const delta = Math.max(0, Math.floor(deltaSteps || 0));
-  if (delta <= 0) {
-    return { ok: true, msgZh: '沒有新步數', triggered: null, state };
-  }
-  const zone = getZone(state.currentZone);
-  state.totalSteps += delta;
-  state.stageSteps += delta;
-  state.zoneSteps += delta;
+export function isScheduledSleepHour(species, nowMs) {
+  if (!species || species.bedHour >= 24) return false;
+  const hr = new Date(nowMs).getHours();
+  // All Digimon wake up at 08:00 AM
+  return hr >= species.bedHour || hr < 8;
+}
 
-  // Walking accelerates evolution: every 500 steps adds +15 effective stageMinutes
-  if (state.alive) {
-    const prevCredit = state.stepEvoCredit || 0;
-    const totalCreditSteps = prevCredit + delta;
-    const chunks = Math.floor(totalCreditSteps / 500);
-    state.stepEvoCredit = totalCreditSteps % 500;
+export function hasActiveCall(pet) {
+  return !!(pet.callHungerAtMs || pet.callStrengthAtMs || pet.callSleepAtMs);
+}
+
+// Wake a sleeping pet due to player interaction (counts as Sleep Disturbance, NOT Care Mistake)
+function disturbSleepIfNeeded(pet, nowMs) {
+  if (pet.isSleeping) {
+    pet.isSleeping = false;
+    pet.lightsOff = false;
+    pet.sleepDisturbances += 1;
+    pet.disturbedUntilMs = nowMs + 10 * MIN_MS;
+    pet.callSleepAtMs = 0;
+    return true;
+  }
+  return false;
+}
+
+function injurePet(pet, nowMs, rng = Math.random) {
+  const sp = getSpecies(pet.speciesId);
+  pet.isInjured = true;
+  pet.injuryDosesLeft = Math.max(1, sp.healDoses || 1);
+  pet.injuryCount += 1;
+  if (!pet.injuredSinceMs) pet.injuredSinceMs = nowMs;
+  if (pet.injuryCount >= 15) {
+    killPet(pet, '受傷累計達 15 次', rng);
+  }
+}
+
+function killPet(pet, reason, rng = Math.random) {
+  if (pet.isDead) return;
+  const sp = getSpecies(pet.speciesId);
+  pet.isDead = true;
+  pet.deathReason = reason || '壽命終結';
+  pet.isSleeping = false;
+  pet.isFrozen = false;
+  pet.callHungerAtMs = 0;
+  pet.callStrengthAtMs = 0;
+  pet.callSleepAtMs = 0;
+  // DMC Color rule: 30% chance to leave a Traited Egg if Stage V or higher
+  pet.traitedEggDrop = sp.stage >= STAGE.PERFECT && rng() < 0.30;
+}
+
+function applyEvolution(state, nextId, nowMs) {
+  const pet = state.active;
+  const sp = getSpecies(nextId);
+  pet.speciesId = nextId;
+  pet.stage = sp.stage;
+  pet.stageElapsedMs = 0;
+  pet.weight = Math.max(pet.weight, sp.minWeight);
+  pet.dp = sp.maxDp;
+  // DMC manual: reset stage counters on evolution; persist winRatio (totalWins/totalBattles)
+  pet.careMistakes = 0;
+  pet.trainCount = 0;
+  pet.overfeedCount = 0;
+  pet.overfeedExtraMeat = 0;
+  pet.sleepDisturbances = 0;
+  pet.proteinOverdose = 0;
+  pet.injuryCount = 0;
+  pet.isInjured = false;
+  pet.injuryDosesLeft = 0;
+  pet.injuredSinceMs = 0;
+  pet.stageBattles = 0;
+  pet.stageWins = 0;
+  pet.callHungerAtMs = 0;
+  pet.callStrengthAtMs = 0;
+  pet.callSleepAtMs = 0;
+  pet.hungerMissedThisEmpty = false;
+  pet.strengthMissedThisEmpty = false;
+  pet.emptySinceMs = 0;
+  pet.lastEvoId = nextId;
+
+  // Baby I starts hungry right after hatching per DMC manual
+  if (sp.stage === STAGE.BABY1) {
+    pet.hunger = 0;
+    pet.strength = 4;
+    pet.callHungerAtMs = nowMs;
+  }
+  markDiscovered(state, nextId);
+}
+
+// Sync real T-Rex 3 steps and award optional +2 DP per 1,000 steps
+export function syncWatchSteps(state, watchSteps, nowMs = Date.now()) {
+  if (typeof watchSteps !== 'number' || watchSteps < 0) return 0;
+  const today = dateKeyOf(nowMs);
+  let delta = 0;
+  if (state.meta.lastStepDateKey !== today) {
+    state.meta.lastStepDateKey = today;
+    state.meta.lastStepTotal = watchSteps;
+    delta = watchSteps;
+  } else if (watchSteps >= state.meta.lastStepTotal) {
+    delta = watchSteps - state.meta.lastStepTotal;
+    state.meta.lastStepTotal = watchSteps;
+  } else {
+    state.meta.lastStepTotal = watchSteps;
+  }
+
+  if (delta > 0 && state.settings.stepDpEnabled && !state.active.isDead && !state.active.isFrozen) {
+    const sp = getSpecies(state.active.speciesId);
+    state.meta.stepDpRemainder += delta;
+    const chunks = Math.floor(state.meta.stepDpRemainder / 1000);
     if (chunks > 0) {
-      state.stageMinutes += chunks * 15;
-    }
-  }
-
-  let triggered = null;
-  const sp = getSpecies(state.speciesId);
-  const canEncounter = state.alive && sp.stage >= 1 && !state.isSleeping;
-  if (canEncounter) {
-    if (state.zoneSteps >= zone.stepsRequired) {
-      if (!state.pendingEncounter || state.pendingEncounter.type !== 'boss') {
-        state.pendingEncounter = {
-          type: 'boss',
-          zoneId: zone.id,
-          enemyId: zone.bossId,
-        };
-        state.lastEncounterStepMark = state.zoneSteps;
-        triggered = state.pendingEncounter;
-        state.lastEventMsg = `BOSS 警告！${zone.nameZh}首領出現！`;
-      }
-    } else {
-      const interval = Math.max(150, Math.round(zone.stepsRequired * 0.35));
-      if (!state.pendingEncounter && state.zoneSteps - state.lastEncounterStepMark >= interval) {
-        const pool = zone.wildPool;
-        const pickIdx = (state.totalSteps + state.zoneSteps) % pool.length;
-        state.pendingEncounter = {
-          type: 'wild',
-          zoneId: zone.id,
-          enemyId: pool[pickIdx],
-        };
-        state.lastEncounterStepMark = state.zoneSteps;
-        triggered = state.pendingEncounter;
-        const enemy = getSpecies(state.pendingEncounter.enemyId);
-        state.lastEventMsg = `遭遇野生 ${enemy.nameZh}！`;
+      state.meta.stepDpRemainder %= 1000;
+      if (sp.maxDp > 0) {
+        state.active.dp = Math.min(sp.maxDp, state.active.dp + chunks * 2);
       }
     }
   }
+  return delta;
+}
 
-  evaluateEvolution(state);
-  updateCareAlert(state);
+// Advance simulation cleanly in slices (safe for offline catch-up up to 72h)
+export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Math.random) {
+  if (watchSteps !== null) syncWatchSteps(state, watchSteps, nowMs);
+  const events = [];
+  const pet = state.active;
+
+  let elapsed = Math.max(0, nowMs - (state.lastTickMs || nowMs));
+  if (elapsed > MAX_CATCHUP_MS) elapsed = MAX_CATCHUP_MS;
+  const startMs = nowMs - elapsed;
+
+  if (pet.isDead || pet.isFrozen) {
+    state.lastTickMs = nowMs;
+    return events;
+  }
+
+  // Handle egg 8s hatch directly if fast elapsed
+  const speed = state.settings.speedMultiplier === 2 ? 2 : 1;
+  const sliceMs = pet.stage <= STAGE.BABY1 ? 10 * 1000 : 5 * MIN_MS;
+  let cursor = startMs;
+
+  while (cursor < nowMs && !pet.isDead && !pet.isFrozen) {
+    const step = Math.min(sliceMs, nowMs - cursor);
+    cursor += step;
+    const sp = getSpecies(pet.speciesId);
+
+    // 1. Egg hatch
+    if (pet.stage === STAGE.EGG) {
+      pet.stageElapsedMs += step * speed;
+      if (pet.stageElapsedMs >= STAGE_EVO_MS[STAGE.EGG]) {
+        const nextId = pet.version === 2 ? 'punimon' : 'botamon';
+        applyEvolution(state, nextId, cursor);
+        events.push({ type: 'hatch', speciesId: nextId });
+      }
+      continue;
+    }
+
+    // 2. Daily age increment at 08:00+ on new calendar day
+    const dk = dateKeyOf(cursor);
+    if (dk !== pet.lastAgeDateKey && new Date(cursor).getHours() >= 8) {
+      pet.ageDays += 1;
+      pet.lastAgeDateKey = dk;
+    }
+
+    // 3. Sleep & Wake cycle
+    const shouldSleep = isScheduledSleepHour(sp, cursor) && cursor >= (pet.disturbedUntilMs || 0);
+    if (shouldSleep && !pet.isSleeping) {
+      pet.isSleeping = true;
+      pet.sleepStartedMs = cursor;
+      // Trigger sleep call once per day if lights still on
+      if (!pet.lightsOff && pet.sleepCallSentDateKey !== dk) {
+        pet.callSleepAtMs = cursor;
+        pet.sleepCallSentDateKey = dk;
+      }
+    } else if (!shouldSleep && pet.isSleeping) {
+      // Woke up at 08:00 — full 8h sleep restores full DP
+      if (pet.lightsOff && cursor - pet.sleepStartedMs >= 7 * HOUR_MS && sp.maxDp > 0) {
+        pet.dp = sp.maxDp;
+      }
+      pet.isSleeping = false;
+      pet.lightsOff = false;
+      pet.callSleepAtMs = 0;
+    }
+
+    // Check sleep call 1-hour expiry -> Care Mistake
+    if (pet.callSleepAtMs && !pet.lightsOff && cursor - pet.callSleepAtMs >= HOUR_MS) {
+      pet.careMistakes += 1;
+      pet.callSleepAtMs = 0;
+      events.push({ type: 'mistake', reason: '未關燈睡覺' });
+    }
+
+    // 4. Hunger, Strength & Poop only decay while awake
+    if (!pet.isSleeping) {
+      const hungerIntervalMs = sp.hungerMin * MIN_MS;
+      pet.hungerProgressMs += step;
+      while (pet.hungerProgressMs >= hungerIntervalMs) {
+        pet.hungerProgressMs -= hungerIntervalMs;
+        if (pet.overfeedBuffer > 0) {
+          pet.overfeedBuffer -= 1;
+        } else if (pet.hunger > 0) {
+          pet.hunger -= 1;
+          pet.overfeedExtraMeat = 0;
+          if (pet.hunger === 0) {
+            pet.callHungerAtMs = cursor;
+            pet.hungerMissedThisEmpty = false;
+            if (!pet.emptySinceMs) pet.emptySinceMs = cursor;
+          }
+        } else {
+          // Empty hunger interval repeats call per DMC manual
+          pet.callHungerAtMs = cursor;
+          pet.hungerMissedThisEmpty = false;
+        }
+      }
+
+      const strIntervalMs = sp.strengthMin * MIN_MS;
+      pet.strengthProgressMs += step;
+      while (pet.strengthProgressMs >= strIntervalMs) {
+        pet.strengthProgressMs -= strIntervalMs;
+        if (pet.strength > 0) {
+          pet.strength -= 1;
+          if (pet.strength === 0) {
+            pet.callStrengthAtMs = cursor;
+            pet.strengthMissedThisEmpty = false;
+            if (!pet.emptySinceMs) pet.emptySinceMs = cursor;
+          }
+        } else {
+          pet.callStrengthAtMs = cursor;
+          pet.strengthMissedThisEmpty = false;
+        }
+      }
+
+      // Poop accumulation (8 poops -> Injured)
+      const poopIntervalMs = STAGE_POOP_MS[sp.stage];
+      if (poopIntervalMs) {
+        pet.poopProgressMs += step;
+        while (pet.poopProgressMs >= poopIntervalMs) {
+          pet.poopProgressMs -= poopIntervalMs;
+          if (pet.poopCount < 8) {
+            pet.poopCount += 1;
+            if (pet.poopCount >= 8) {
+              injurePet(pet, cursor, rng);
+              events.push({ type: 'injured', reason: '累積 8 坨大便' });
+            }
+          }
+        }
+      }
+    }
+
+    // 5. Hunger / Strength Call 10-min expiry -> Care Mistake (2 mistakes if both empty!)
+    if (pet.callHungerAtMs && pet.hunger === 0 && cursor - pet.callHungerAtMs >= 10 * MIN_MS) {
+      pet.careMistakes += 1;
+      pet.callHungerAtMs = 0;
+      pet.hungerMissedThisEmpty = true;
+      events.push({ type: 'mistake', reason: '空腹逾時' });
+    }
+    if (pet.callStrengthAtMs && pet.strength === 0 && cursor - pet.callStrengthAtMs >= 10 * MIN_MS) {
+      pet.careMistakes += 1;
+      pet.callStrengthAtMs = 0;
+      pet.strengthMissedThisEmpty = true;
+      events.push({ type: 'mistake', reason: '筋力歸零逾時' });
+    }
+
+    // 6. Starvation / Untreated Injury Death Checks
+    if (pet.hunger > 0 && pet.strength > 0) {
+      pet.emptySinceMs = 0;
+    } else if (pet.emptySinceMs && cursor - pet.emptySinceMs >= 12 * HOUR_MS) {
+      killPet(pet, '空腹或虛弱逾 12 小時', rng);
+      events.push({ type: 'death', reason: pet.deathReason });
+      break;
+    }
+
+    if (pet.isInjured && pet.injuredSinceMs && cursor - pet.injuredSinceMs >= 6 * HOUR_MS) {
+      killPet(pet, '受傷逾 6 小時未治療', rng);
+      events.push({ type: 'death', reason: pet.deathReason });
+      break;
+    }
+
+    // 7. Evolution timer (ticks even during sleep per DMC Color manual; paused in Cold Mode)
+    pet.stageElapsedMs += step * speed;
+    const reqMs = STAGE_EVO_MS[sp.stage];
+    if (reqMs && pet.stageElapsedMs >= reqMs) {
+      const res = pickNaturalEvolution(pet, rng);
+      if (res.died) {
+        killPet(pet, res.reason, rng);
+        events.push({ type: 'death', reason: pet.deathReason });
+        break;
+      } else if (res.nextId) {
+        applyEvolution(state, res.nextId, cursor);
+        events.push({ type: 'evolve', speciesId: res.nextId });
+      } else {
+        // Did not qualify for evolution; reset check window for 24h retry or hold
+        pet.stageElapsedMs = reqMs - 6 * HOUR_MS;
+      }
+    } else if ((sp.stage === STAGE.ULTIMATE || sp.stage === STAGE.ULTRA) && pet.stageElapsedMs >= 48 * HOUR_MS && pet.careMistakes >= 5) {
+      killPet(pet, '究極體照顧失誤達 5 次', rng);
+      events.push({ type: 'death', reason: pet.deathReason });
+      break;
+    }
+  }
+
+  state.lastTickMs = nowMs;
+  return events;
+}
+
+// === ACTIONS ===
+
+export function feedMeat(state, nowMs = Date.now()) {
+  const pet = state.active;
+  if (pet.isDead || pet.isFrozen || pet.stage === STAGE.EGG) return { ok: false, msg: '目前無法餵食' };
+  disturbSleepIfNeeded(pet, nowMs);
+
+  if (pet.hunger < 4) {
+    pet.hunger = Math.min(4, pet.hunger + 1);
+    pet.weight = Math.min(99, pet.weight + 1);
+    pet.callHungerAtMs = 0;
+    pet.overfeedExtraMeat = 0;
+    return { ok: true, overfed: false, msg: `餵食肉！飽足 ${pet.hunger}/4` };
+  }
+
+  // Overfeed mechanic: up to 10 extra meats past 4 hearts, then refuses -> Overfeed +1
+  if (pet.overfeedExtraMeat < 10) {
+    pet.overfeedExtraMeat += 1;
+    pet.weight = Math.min(99, pet.weight + 1);
+    if (pet.overfeedExtraMeat === 10) {
+      pet.overfeedCount += 1;
+      pet.overfeedBuffer = 1;
+      return { ok: true, overfed: true, msg: `滿腹拒食！(滿腹 O=${pet.overfeedCount})` };
+    }
+    return { ok: true, overfed: false, msg: `加餐 (${pet.overfeedExtraMeat}/10)` };
+  }
+  return { ok: false, refused: true, msg: '搖頭拒食！等肚餓先再餵' };
+}
+
+export function feedProtein(state, nowMs = Date.now()) {
+  const pet = state.active;
+  const sp = getSpecies(pet.speciesId);
+  if (pet.isDead || pet.isFrozen || pet.stage === STAGE.EGG) return { ok: false, msg: '目前無法餵食' };
+  disturbSleepIfNeeded(pet, nowMs);
+
+  pet.strength = Math.min(4, pet.strength + 1);
+  pet.weight = Math.min(99, pet.weight + 2);
+  pet.callStrengthAtMs = 0;
+  pet.proteinCount += 1;
+
+  let dpAdded = 0;
+  if (pet.proteinCount % 4 === 0) {
+    if (sp.maxDp > 0 && pet.dp < sp.maxDp) {
+      pet.dp += 1;
+      dpAdded = 1;
+    }
+    pet.proteinOverdose = Math.min(7, pet.proteinOverdose + 1);
+  }
   return {
     ok: true,
-    delta,
-    triggered,
-    msgZh: triggered ? state.lastEventMsg : `前行 +${delta} 步`,
-    state,
+    dpAdded,
+    msg: dpAdded ? `蛋白質！DP +1 (過量 ${pet.proteinOverdose}/7)` : `蛋白質！筋力 ${pet.strength}/4`,
   };
-}
-
-export function syncWatchSteps(state, currentWatchSteps) {
-  if (typeof currentWatchSteps !== 'number' || Number.isNaN(currentWatchSteps) || currentWatchSteps < 0) {
-    return { ok: true, delta: 0, triggered: null, state };
-  }
-  const cur = Math.floor(currentWatchSteps);
-  const prev = Math.max(0, Math.floor(state.lastWatchSteps || 0));
-  let delta = 0;
-  if (cur < prev) {
-    // Handle midnight reset safely
-    delta = cur;
-  } else {
-    delta = cur - prev;
-  }
-  state.lastWatchSteps = cur;
-  if (delta > 0) {
-    return addSteps(state, delta);
-  }
-  return { ok: true, delta: 0, triggered: null, state };
-}
-
-export function applyOfflineTime(state, nowMs = Date.now(), currentWatchSteps = null) {
-  if (typeof currentWatchSteps === 'number') {
-    syncWatchSteps(state, currentWatchSteps);
-  }
-  if (!state.alive) {
-    state.lastTickMs = nowMs;
-    return { ok: true, elapsedMinutes: 0, state };
-  }
-
-  const rawElapsedMin = Math.floor((nowMs - (state.lastTickMs || nowMs)) / 60000);
-  if (rawElapsedMin <= 0) {
-    evaluateEvolution(state);
-    updateCareAlert(state);
-    return { ok: true, elapsedMinutes: 0, state };
-  }
-
-  const elapsedMin = Math.min(rawElapsedMin, MAX_CATCHUP_MIN);
-  let remaining = elapsedMin;
-  let simMs = state.lastTickMs || nowMs - elapsedMin * 60000;
-
-  while (remaining > 0 && state.alive) {
-    const dt = Math.min(SLICE_MIN, remaining);
-    simMs += dt * 60000;
-    remaining -= dt;
-
-    const sp = getSpecies(state.speciesId);
-    state.ageMinutes += dt;
-    state.stageMinutes += dt;
-
-    // Egg stage auto-hatches once timer passes
-    if (sp.stage === 0) {
-      if (state.stageMinutes >= sp.evoMinutes && sp.evolutions.length > 0) {
-        const nextId = sp.evolutions[0].targetId;
-        state.speciesId = nextId;
-        state.stageMinutes = 0;
-        state.stageStartedAtMs = simMs;
-        state.hatchedAtMs = simMs;
-        state.evoReadyTarget = null;
-        addUnique(state.discovered, nextId);
-        state.lastEventMsg = `數碼蛋孵化成 ${getSpecies(nextId).nameZh}！`;
-      }
-      continue;
-    }
-
-    const hour = new Date(simMs).getHours();
-    const bedtime = isBedtime(sp, hour);
-
-    if (bedtime) {
-      if (state.lightsOff) {
-        state.isSleeping = true;
-        state.lightsBadMin = 0;
-        // Rest restores DP
-        state.dp = Math.min(state.maxDp, state.dp + 2);
-      } else {
-        state.isSleeping = true;
-        state.lightsBadMin += dt;
-        if (state.lightsBadMin > 30) {
-          state.careMistakes += 1;
-          state.stageMistakes += 1;
-          state.lightsBadMin = 0;
-        }
-      }
-      // Sleeping halts hunger/poop decay
-      if (state.isSick) {
-        state.sickMinutes += dt;
-        if (state.sickMinutes >= 360) {
-          state.alive = false;
-          state.lastEventMsg = `${sp.nameZh} 傷勢過重，化成數碼資料…`;
-        }
-      }
-      continue;
-    }
-
-    // Awake time
-    state.isSleeping = false;
-    state.lightsBadMin = 0;
-
-    const hungerInterval = sp.stage <= 2 ? 45 : 90;
-    state.decayHungerMin += dt;
-    if (state.decayHungerMin >= hungerInterval) {
-      state.decayHungerMin -= hungerInterval;
-      if (state.hunger > 0) state.hunger -= 1;
-    }
-
-    state.decayStrMin += dt;
-    if (state.decayStrMin >= 120) {
-      state.decayStrMin -= 120;
-      if (state.strength > 0) state.strength -= 1;
-    }
-
-    state.poopTimerMin += dt;
-    if (state.poopTimerMin >= 150) {
-      state.poopTimerMin -= 150;
-      if (state.poopCount < 4) {
-        state.poopCount += 1;
-      }
-    }
-
-    // Neglect checks
-    if (state.hunger <= 0) {
-      state.hungerZeroMin += dt;
-      if (state.hungerZeroMin >= 45) {
-        state.careMistakes += 1;
-        state.stageMistakes += 1;
-        state.hungerZeroMin = 0;
-      }
-    } else {
-      state.hungerZeroMin = 0;
-    }
-
-    if (state.poopCount >= 4) {
-      state.poopFullMin += dt;
-      if (state.poopFullMin >= 90) {
-        state.poopFullMin = 0;
-        state.careMistakes += 1;
-        state.stageMistakes += 1;
-        if (!state.isSick) {
-          state.isSick = true;
-          state.sickDosesNeeded = 2;
-          state.sickMinutes = 0;
-          state.lastEventMsg = `${sp.nameZh} 因為環境污糟生病了！`;
-        }
-      }
-    } else {
-      state.poopFullMin = 0;
-    }
-
-    if (state.isSick) {
-      state.sickMinutes += dt;
-      if (state.sickMinutes >= 360) {
-        state.alive = false;
-        state.lastEventMsg = `${sp.nameZh} 未能及時醫治，返回數碼界…`;
-      }
-    } else {
-      state.sickMinutes = 0;
-    }
-  }
-
-  state.lastTickMs = nowMs;
-  evaluateEvolution(state);
-  updateCareAlert(state);
-  return { ok: true, elapsedMinutes: elapsedMin, state };
-}
-
-export function hatchEgg(state, nowMs = Date.now()) {
-  const sp = getSpecies(state.speciesId);
-  if (!state.alive || sp.stage !== 0) {
-    return { ok: false, msgZh: '而家唔係數碼蛋', anim: 'none', state };
-  }
-  const nextId = sp.evolutions[0].targetId;
-  state.speciesId = nextId;
-  state.stageMinutes = 0;
-  state.stageStartedAtMs = nowMs;
-  state.hatchedAtMs = nowMs;
-  state.lastTickMs = nowMs;
-  state.evoReadyTarget = null;
-  state.hunger = 3;
-  state.strength = 3;
-  state.dp = 20;
-  state.maxDp = 20;
-  addUnique(state.discovered, nextId);
-  state.lastEventMsg = `孵化成功！${getSpecies(nextId).nameZh} 誕生！`;
-  updateCareAlert(state);
-  return { ok: true, msgZh: state.lastEventMsg, anim: 'hatch', state };
-}
-
-export function feedMeat(state) {
-  const sp = getSpecies(state.speciesId);
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  if (sp.stage === 0) return { ok: false, msgZh: '數碼蛋未孵化', anim: 'none', state };
-  if (state.isSleeping) return { ok: false, msgZh: '瞓緊覺唔好吵醒佢', anim: 'none', state };
-  if (state.hunger >= 4) return { ok: false, msgZh: '已經好飽啦！', anim: 'shake', state };
-
-  state.hunger = Math.min(4, state.hunger + 1);
-  state.hungerZeroMin = 0;
-  state.weight = Math.min(99, state.weight + 1);
-  state.mealsSincePoop += 1;
-  if (state.mealsSincePoop >= 4) {
-    state.mealsSincePoop = 0;
-    if (state.poopCount < 4) state.poopCount += 1;
-  }
-  state.lastEventMsg = `食咗塊烤肉！飽食 ${state.hunger}/4`;
-  updateCareAlert(state);
-  return { ok: true, msgZh: state.lastEventMsg, anim: 'eat', state };
-}
-
-export function feedProtein(state) {
-  const sp = getSpecies(state.speciesId);
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  if (sp.stage === 0) return { ok: false, msgZh: '數碼蛋未孵化', anim: 'none', state };
-  if (state.isSleeping) return { ok: false, msgZh: '瞓緊覺唔好吵醒佢', anim: 'none', state };
-
-  const wasFull = state.strength >= 4;
-  state.strength = Math.min(4, state.strength + 1);
-  state.weight = Math.min(99, state.weight + 2);
-  state.dp = Math.min(state.maxDp, state.dp + 4);
-
-  if (wasFull && state.weight >= 35) {
-    state.isSick = true;
-    state.sickDosesNeeded = Math.max(1, state.sickDosesNeeded);
-    state.sickMinutes = 0;
-    state.lastEventMsg = '食得太多維他命，肚痛啦！';
-    updateCareAlert(state);
-    return { ok: true, msgZh: state.lastEventMsg, anim: 'sick', state };
-  }
-
-  state.lastEventMsg = `活力 +1！DP ${state.dp}/${state.maxDp}`;
-  updateCareAlert(state);
-  return { ok: true, msgZh: state.lastEventMsg, anim: 'eat', state };
-}
-
-export function completeTraining(state, score0to100) {
-  const sp = getSpecies(state.speciesId);
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  if (sp.stage === 0) return { ok: false, msgZh: '先孵化數碼蛋啦', anim: 'none', state };
-  if (state.isSleeping) return { ok: false, msgZh: '瞓覺中無法訓練', anim: 'none', state };
-
-  const score = Math.max(0, Math.min(100, Math.round(score0to100 || 0)));
-  if (score >= 40) {
-    state.strength = Math.min(4, state.strength + 1);
-    state.effort = Math.min(99, state.effort + (score >= 85 ? 2 : 1));
-    state.trainCount += 1;
-    state.stageTrain += 1;
-    state.weight = Math.max(5, state.weight - 2);
-    state.stageMinutes += 5;
-    state.lastEventMsg = score >= 85 ? `完美訓練 ${score}%！活力與努力UP` : `訓練成功 ${score}%！活力 +1`;
-    evaluateEvolution(state);
-    updateCareAlert(state);
-    return { ok: true, success: true, score, msgZh: state.lastEventMsg, anim: 'happy', state };
-  }
-
-  state.weight = Math.max(5, state.weight - 1);
-  state.lastEventMsg = `集氣得 ${score}%，再加把勁！`;
-  updateCareAlert(state);
-  return { ok: true, success: false, score, msgZh: state.lastEventMsg, anim: 'shake', state };
 }
 
 export function cleanPoop(state) {
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  if (state.poopCount <= 0) {
-    return { ok: false, msgZh: '而家好乾淨，唔使沖廁', anim: 'none', state };
-  }
-  state.poopCount = 0;
-  state.poopFullMin = 0;
-  state.lastEventMsg = '沖乾淨啦！閃令令 ✨';
-  updateCareAlert(state);
-  return { ok: true, msgZh: state.lastEventMsg, anim: 'clean', state };
+  const pet = state.active;
+  if (pet.isDead || pet.isFrozen) return { ok: false, msg: '冷凍或已死亡' };
+  const cleaned = pet.poopCount;
+  pet.poopCount = 0;
+  return { ok: true, cleaned, msg: cleaned > 0 ? `沖走 ${cleaned} 坨大便！` : '已經好乾淨！' };
 }
 
 export function healPet(state) {
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  if (!state.isSick) {
-    return { ok: false, msgZh: '好健康，唔使打針！', anim: 'none', state };
+  const pet = state.active;
+  if (pet.isDead || pet.isFrozen) return { ok: false, msg: '目前無法治療' };
+  if (!pet.isInjured) return { ok: false, msg: '身體健康！' };
+  pet.injuryDosesLeft = Math.max(0, pet.injuryDosesLeft - 1);
+  if (pet.injuryDosesLeft <= 0) {
+    pet.isInjured = false;
+    pet.injuredSinceMs = 0;
+    return { ok: true, cured: true, msg: '治療完成！恢復健康' };
   }
-  state.sickDosesNeeded = Math.max(0, (state.sickDosesNeeded || 1) - 1);
-  if (state.sickDosesNeeded <= 0) {
-    state.isSick = false;
-    state.sickMinutes = 0;
-    state.lastEventMsg = '醫好啦！回復精神！';
-  } else {
-    state.lastEventMsg = `打咗一針，仲需 ${state.sickDosesNeeded} 針`;
-  }
-  updateCareAlert(state);
-  return { ok: true, msgZh: state.lastEventMsg, anim: 'heal', state };
+  return { ok: true, cured: false, dosesLeft: pet.injuryDosesLeft, msg: `已給藥，仲需 ${pet.injuryDosesLeft} 次治療` };
 }
 
 export function toggleLights(state, nowMs = Date.now()) {
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  state.lightsOff = !state.lightsOff;
-  const sp = getSpecies(state.speciesId);
-  const hour = new Date(nowMs).getHours();
-  if (state.lightsOff && isBedtime(sp, hour)) {
-    state.isSleeping = true;
-    state.lightsBadMin = 0;
-    state.lastEventMsg = '熄燈瞓覺，晚安 💤';
-  } else if (state.lightsOff) {
-    state.lastEventMsg = '已關燈（未到瞓覺時間）';
-  } else {
-    state.isSleeping = false;
-    state.lastEventMsg = '已開燈 ☀';
+  const pet = state.active;
+  if (pet.isDead || pet.isFrozen) return { ok: false, msg: '目前無法開關燈' };
+  pet.lightsOff = !pet.lightsOff;
+  if (pet.lightsOff) {
+    pet.callSleepAtMs = 0;
+    if (pet.isSleeping && !pet.sleepStartedMs) pet.sleepStartedMs = nowMs;
+    return { ok: true, lightsOff: true, msg: '已關燈蓋被 💤' };
   }
-  updateCareAlert(state);
-  return { ok: true, msgZh: state.lastEventMsg, anim: 'light', state };
+  return { ok: true, lightsOff: false, msg: '已開燈 💡' };
 }
 
-export function triggerEvolution(state, nowMs = Date.now()) {
-  if (!state.alive) return { ok: false, msgZh: '請先重生數碼蛋', anim: 'none', state };
-  if (!state.evoReadyTarget) {
-    evaluateEvolution(state);
+export function toggleColdMode(state, nowMs = Date.now()) {
+  const pet = state.active;
+  if (pet.isDead || pet.stage === STAGE.EGG) return { ok: false, msg: '蛋或墳墓無法冷凍' };
+  pet.isFrozen = !pet.isFrozen;
+  state.lastTickMs = nowMs;
+  if (pet.isFrozen) {
+    pet.callHungerAtMs = 0;
+    pet.callStrengthAtMs = 0;
+    pet.callSleepAtMs = 0;
+    return { ok: true, isFrozen: true, msg: '已放入冰箱冷凍 ❄️（狀態暫停）' };
   }
-  const targetId = state.evoReadyTarget;
-  if (!targetId || !SPECIES[targetId]) {
-    return { ok: false, msgZh: '未夠進化條件', anim: 'none', state };
-  }
-  const oldSp = getSpecies(state.speciesId);
-  const newSp = getSpecies(targetId);
-  state.speciesId = targetId;
-  state.stageMinutes = 0;
-  state.stageStartedAtMs = nowMs;
-  state.stageMistakes = 0;
-  state.stageTrain = 0;
-  state.stageBattles = 0;
-  state.stageWins = 0;
-  state.stageSteps = 0;
-  state.maxDp = 20 + newSp.stage * 6;
-  state.dp = state.maxDp;
-  state.evoReadyTarget = null;
-  if (oldSp.stage === 0) {
-    state.hatchedAtMs = nowMs;
-  }
-  addUnique(state.discovered, targetId);
-  state.lastEventMsg = `進化成功！${oldSp.nameZh} → ${newSp.nameZh}`;
-  updateCareAlert(state);
-  return { ok: true, targetId, msgZh: state.lastEventMsg, anim: 'evolve', state };
+  return { ok: true, isFrozen: false, msg: '已解除冷凍 ☀️' };
 }
 
-export function selectZone(state, zoneIdx) {
-  if (zoneIdx < 0 || zoneIdx >= ZONES.length) {
-    return { ok: false, msgZh: '區域不存在', state };
+// === BACKUP SLOT (SINGLE-WATCH VER.1 + VER.2!) ===
+
+export function backupAndSwap(state, newEggVersion = 2, nowMs = Date.now()) {
+  const cur = state.active;
+  if (cur.isDead || cur.stage === STAGE.EGG) {
+    return { ok: false, msg: '孵化後先可以存入備份槽' };
   }
-  if (zoneIdx > state.unlockedZone) {
-    return { ok: false, msgZh: '請先擊敗上一區 BOSS 解鎖', state };
+
+  // Freeze current pet into backup
+  const toStore = {
+    ...cur,
+    isFrozen: true,
+    callHungerAtMs: 0,
+    callStrengthAtMs: 0,
+    callSleepAtMs: 0,
+  };
+
+  if (!state.backup) {
+    state.backup = toStore;
+    state.active = createPetSlot(newEggVersion, nowMs, false);
+    state.lastTickMs = nowMs;
+    return { ok: true, swapped: false, msg: `已備份！孵化 Ver.${newEggVersion} 新蛋` };
   }
-  if (state.currentZone === zoneIdx) {
-    return { ok: true, msgZh: `已喺 ${getZone(zoneIdx).nameZh}`, state };
-  }
-  state.currentZone = zoneIdx;
-  state.zoneSteps = 0;
-  state.lastEncounterStepMark = 0;
-  state.pendingEncounter = null;
-  state.lastEventMsg = `出發前往 ${getZone(zoneIdx).nameZh}！`;
-  return { ok: true, msgZh: state.lastEventMsg, state };
+
+  // Swap with existing backup (DMC manual: retrieved pet starts with 0 hunger & 0 strength)
+  const restored = {
+    ...state.backup,
+    isFrozen: false,
+    hunger: 0,
+    strength: 0,
+    callHungerAtMs: nowMs,
+    callStrengthAtMs: nowMs,
+    emptySinceMs: nowMs,
+  };
+  state.backup = toStore;
+  state.active = restored;
+  state.lastTickMs = nowMs;
+  return { ok: true, swapped: true, msg: `已切換為 ${getSpecies(restored.speciesId).nameZh}（記得餵食！）` };
 }
 
-export function rebirth(state, eggId = 'egg_flame', nowMs = Date.now()) {
-  const discovered = Array.isArray(state.discovered) ? state.discovered.slice() : [];
-  const clearedBosses = Array.isArray(state.clearedBosses) ? state.clearedBosses.slice() : [];
-  const unlockedZone = state.unlockedZone || 0;
-  const totalSteps = state.totalSteps || 0;
-  const lastWatchSteps = state.lastWatchSteps || 0;
-  const next = createInitialState(eggId, nowMs, lastWatchSteps);
-  addUnique(discovered, next.speciesId);
-  next.discovered = discovered;
-  next.clearedBosses = clearedBosses;
-  next.unlockedZone = unlockedZone;
-  next.currentZone = Math.min(unlockedZone, state.currentZone || 0);
-  next.totalSteps = totalSteps;
-  next.lastEventMsg = `已重置為 ${getSpecies(next.speciesId).nameZh}！圖鑑保留`;
-  return { ok: true, msgZh: next.lastEventMsg, anim: 'hatch', state: next };
+// === SINGLE-WATCH JOGRESS (BlitzGreymon + CresGarurumon -> Omegamon Alter-S) ===
+
+export function canJogress(state) {
+  if (!state.active || !state.backup || state.active.isDead || state.active.isFrozen) return false;
+  const sp = getSpecies(state.active.speciesId);
+  return !!(sp.jogressPartner && sp.jogressPartner === state.backup.speciesId && sp.jogressResult);
 }
 
-// === Battle Subsystem ===
-
-function computeFighterStats(species, effortBonus = 0, scale = 1.0) {
+export function triggerJogress(state, nowMs = Date.now()) {
+  if (!canJogress(state)) {
+    return { ok: false, msg: '需主位與備份為電光暴龍獸＋偃月加魯魯獸' };
+  }
+  const sp = getSpecies(state.active.speciesId);
+  applyEvolution(state, sp.jogressResult, nowMs);
   return {
-    id: species.id,
-    nameZh: species.nameZh,
-    stage: species.stage,
-    attr: species.attr,
-    hp: Math.max(30, Math.round((species.hp + effortBonus * 4) * scale)),
-    atk: Math.max(8, Math.round((species.atk + effortBonus * 1.5) * scale)),
-    def: Math.max(5, Math.round((species.def + effortBonus * 1.2) * scale)),
-    spd: Math.max(5, Math.round((species.spd + effortBonus * 0.8) * scale)),
-    skillZh: species.skillZh,
-    skillColor: species.skillColor,
+    ok: true,
+    speciesId: sp.jogressResult,
+    msg: `合體進化！${getSpecies(sp.jogressResult).nameZh} 誕生！`,
   };
 }
 
-export function createBattle(state, mode = 'wild', enemyId = null) {
-  const playerSp = getSpecies(state.speciesId);
-  const zone = getZone(state.currentZone);
-  let targetEnemyId = enemyId;
-  let scale = zone.enemyScale;
+// === TRAINING (Ver.1 High/Low 5-round & Ver.2 Power Meter) ===
 
-  if (mode === 'boss') {
-    targetEnemyId = targetEnemyId || zone.bossId;
-    scale = zone.enemyScale * 1.06;
-  } else if (mode === 'arena_easy') {
-    const easyPool = ['pyrorex', 'sparkcub', 'glacipup', 'aquafin'];
-    targetEnemyId = targetEnemyId || easyPool[state.totalBattles % easyPool.length];
-    scale = 0.78;
-  } else if (mode === 'arena_normal') {
-    const midPool = ['blazereign', 'darktyran', 'cryowolf', 'tidalshell', 'sludgemon'];
-    targetEnemyId = targetEnemyId || midPool[state.totalBattles % midPool.length];
-    scale = 0.92;
-  } else if (mode === 'arena_hard') {
-    const hardPool = ['metalrex', 'skullwyrm', 'werefrost', 'kinggoo', 'warblazemon', 'metalfrost'];
-    targetEnemyId = targetEnemyId || hardPool[state.totalBattles % hardPool.length];
-    scale = 1.02;
-  } else {
-    targetEnemyId = targetEnemyId || zone.wildPool[state.totalSteps % zone.wildPool.length];
+export function getNextV1TrainPattern(state) {
+  const idx = (state.meta.v1TrainIdx || 0) % V1_TRAIN_PATTERNS.length;
+  return { idx, pattern: V1_TRAIN_PATTERNS[idx] };
+}
+
+export function finishV1Training(state, choicesStr, nowMs = Date.now()) {
+  const pet = state.active;
+  const sp = getSpecies(pet.speciesId);
+  if (pet.isDead || pet.isFrozen || pet.stage === STAGE.EGG) return { ok: false, msg: '目前無法訓練' };
+  disturbSleepIfNeeded(pet, nowMs);
+
+  const { pattern } = getNextV1TrainPattern(state);
+  state.meta.v1TrainIdx = ((state.meta.v1TrainIdx || 0) + 1) % V1_TRAIN_PATTERNS.length;
+
+  let hits = 0;
+  for (let i = 0; i < 5; i += 1) {
+    if (choicesStr[i] === pattern[i]) hits += 1;
+  }
+  const success = hits >= 3;
+  pet.trainCount += 1;
+  pet.weight = Math.max(sp.minWeight, pet.weight - 1);
+  if (success) {
+    pet.strength = Math.min(4, pet.strength + 1);
+    pet.callStrengthAtMs = 0;
+  }
+  return {
+    ok: true,
+    success,
+    hits,
+    pattern,
+    trainCount: pet.trainCount,
+    effortHearts: getEffortHearts(pet),
+    msg: success ? `命中 ${hits}/5！訓練成功（筋力+1）` : `命中 ${hits}/5 失敗（仍計入努力）`,
+  };
+}
+
+export function finishV2Training(state, meterPct, nowMs = Date.now()) {
+  const pet = state.active;
+  const sp = getSpecies(pet.speciesId);
+  if (pet.isDead || pet.isFrozen || pet.stage === STAGE.EGG) return { ok: false, msg: '目前無法訓練' };
+  disturbSleepIfNeeded(pet, nowMs);
+
+  const success = meterPct >= 88;
+  pet.trainCount += 1;
+  pet.weight = Math.max(sp.minWeight, pet.weight - 1);
+  if (success) {
+    pet.strength = Math.min(4, pet.strength + 1);
+    pet.callStrengthAtMs = 0;
+  }
+  return {
+    ok: true,
+    success,
+    meterPct,
+    trainCount: pet.trainCount,
+    effortHearts: getEffortHearts(pet),
+    msg: success ? `力量 ${meterPct}% 擊破沙包！（筋力+1）` : `力量 ${meterPct}% 未擊破（仍計入努力）`,
+  };
+}
+
+// === DMC BATTLE & QUEST MODE ===
+
+export function calcHitRate(playerPower, playerAttr, enemyPower, enemyAttr) {
+  const denom = Math.max(1, playerPower + enemyPower);
+  const base = (playerPower * 100) / denom;
+  const adv = getAttrAdvantage(playerAttr, enemyAttr);
+  return clamp(Math.round(base + adv), 5, 95);
+}
+
+// Resolve one single DMC battle (First to 3 hits wins!)
+export function resolveSingleBattle(state, enemy, nowMs = Date.now(), rng = Math.random) {
+  const pet = state.active;
+  const sp = getSpecies(pet.speciesId);
+  if (pet.isDead || pet.isFrozen) return { ok: false, msg: '目前無法出戰' };
+  if (sp.stage < STAGE.CHILD) return { ok: false, msg: '需成長期以上先可出戰' };
+  if (pet.isInjured) return { ok: false, msg: '受傷中！請先治療' };
+  if (pet.dp < 1) return { ok: false, msg: 'DP 體力不足！（睡覺/蛋白質/行路回復）' };
+
+  disturbSleepIfNeeded(pet, nowMs);
+  pet.dp = Math.max(0, pet.dp - 1);
+  pet.weight = Math.max(sp.minWeight, pet.weight - 2);
+
+  const playerPower = getEffectivePower(pet);
+  const enemyPower = enemy.power;
+  const pHit = calcHitRate(playerPower, sp.attr, enemyPower, enemy.attr);
+  const eHit = calcHitRate(enemyPower, enemy.attr, playerPower, sp.attr);
+
+  let pHits = 0;
+  let eHits = 0;
+  const log = [];
+  for (let turn = 1; turn <= 5 && pHits < 3 && eHits < 3; turn += 1) {
+    const pLand = rng() * 100 < pHit;
+    const eLand = rng() * 100 < eHit;
+    if (pLand) pHits += 1;
+    if (eLand) eHits += 1;
+    log.push({ turn, pLand, eLand, pHits, eHits });
+  }
+  const win = pHits > eHits || (pHits === eHits && rng() * 100 < pHit);
+
+  pet.stageBattles += 1;
+  pet.totalBattles += 1;
+  state.meta.totalBattles += 1;
+  if (win) {
+    pet.stageWins += 1;
+    pet.totalWins += 1;
+    state.meta.totalWins += 1;
   }
 
-  const enemySp = getSpecies(targetEnemyId);
-  const strengthBonus = Math.max(0, state.strength - 2) * 0.06;
-  const player = computeFighterStats(playerSp, state.effort, 1 + strengthBonus);
-  const enemy = computeFighterStats(enemySp, 0, scale);
+  // DMC manual injury check: 20% on win; 10% + 10% * proteinOverdose on loss (max 80%)
+  const injRate = win ? 20 : Math.min(80, 10 + 10 * (pet.proteinOverdose || 0));
+  let injuredNow = false;
+  if (rng() * 100 < injRate) {
+    injurePet(pet, nowMs, rng);
+    injuredNow = true;
+  }
 
   return {
-    mode,
-    zoneId: zone.id,
-    player,
+    ok: true,
+    win,
+    playerPower,
+    enemyPower,
+    pHit,
+    eHit,
+    pHits,
+    eHits,
+    log,
+    injuredNow,
+    died: pet.isDead,
     enemy,
-    round: 1,
-    maxRounds: 5,
-    playerHp: player.hp,
-    playerMaxHp: player.hp,
-    enemyHp: enemy.hp,
-    enemyMaxHp: enemy.hp,
-    playerMult: getAttrMultiplier(player.attr, enemy.attr),
-    enemyMult: getAttrMultiplier(enemy.attr, player.attr),
-    log: [],
-    finished: false,
-    won: false,
+    msg: win ? `勝利！(命中率 ${pHit}%)` : `落敗… (命中率 ${pHit}%)`,
   };
 }
 
-export function resolveBattleRound(battle, chargePct) {
-  if (battle.finished) {
-    return battle;
+// Run full Quest Area (must beat all rounds consecutively without losing!)
+export function runQuestArea(state, questVersion, areaNum, nowMs = Date.now(), rng = Math.random) {
+  const area = getQuestArea(questVersion, areaNum);
+  const clearedKey = questVersion === 2 ? 'v2Cleared' : 'v1Cleared';
+  if (areaNum > (state.quests[clearedKey] || 0) + 1) {
+    return { ok: false, msg: `請先通關 Area ${areaNum - 1}` };
   }
-  const charge = Math.max(0, Math.min(100, Math.round(chargePct || 0)));
-  const isGiga = charge >= 100;
-  const chargeFactor = 0.75 + (charge / 100) * 0.75;
-  const gigaFactor = isGiga ? 1.65 : 1.0;
 
-  // Player damage
-  const pBase = Math.max(6, battle.player.atk - battle.enemy.def * 0.35);
-  const pDmg = Math.max(5, Math.round(pBase * battle.playerMult * chargeFactor * gigaFactor));
-
-  // Enemy damage
-  const eBase = Math.max(5, battle.enemy.atk - battle.player.def * 0.35);
-  const eRoundMod = 0.92 + ((battle.round % 3) * 0.06);
-  const eDmg = Math.max(4, Math.round(eBase * battle.enemyMult * eRoundMod));
-
-  const playerFirst = battle.player.spd >= battle.enemy.spd || isGiga;
-
-  let roundNote = '';
-  if (playerFirst) {
-    battle.enemyHp = Math.max(0, battle.enemyHp - pDmg);
-    if (battle.enemyHp <= 0) {
-      roundNote = `${isGiga ? '★爆氣！' : ''}${battle.player.skillZh} -${pDmg} KO!`;
-      battle.finished = true;
-      battle.won = true;
-    } else {
-      battle.playerHp = Math.max(0, battle.playerHp - eDmg);
-      roundNote = `${isGiga ? '★' : ''}造成 ${pDmg} / 受到 ${eDmg}`;
-      if (battle.playerHp <= 0) {
-        battle.finished = true;
-        battle.won = false;
-      }
+  const results = [];
+  for (let i = 0; i < area.rounds.length; i += 1) {
+    const r = resolveSingleBattle(state, area.rounds[i], nowMs, rng);
+    if (!r.ok) {
+      return { ok: false, results, msg: r.msg };
     }
-  } else {
-    battle.playerHp = Math.max(0, battle.playerHp - eDmg);
-    if (battle.playerHp <= 0) {
-      roundNote = `遭搶攻 -${eDmg} 落敗…`;
-      battle.finished = true;
-      battle.won = false;
-    } else {
-      battle.enemyHp = Math.max(0, battle.enemyHp - pDmg);
-      roundNote = `受到 ${eDmg} / 反擊 ${pDmg}`;
-      if (battle.enemyHp <= 0) {
-        battle.finished = true;
-        battle.won = true;
-      }
+    results.push(r);
+    if (!r.win || r.died || state.active.isInjured) {
+      return {
+        ok: true,
+        cleared: false,
+        area,
+        results,
+        stoppedAtRound: i + 1,
+        msg: !r.win
+          ? `第 ${i + 1} 戰落敗，須由頭再挑戰 ${area.label}`
+          : `第 ${i + 1} 戰後受傷，中止 ${area.label}（請先治療）`,
+      };
     }
   }
 
-  battle.log.push({
-    round: battle.round,
-    charge,
-    isGiga,
-    pDmg,
-    eDmg,
-    playerFirst,
-    note: roundNote,
-  });
-
-  if (!battle.finished) {
-    if (battle.round >= battle.maxRounds) {
-      battle.finished = true;
-      battle.won = battle.playerHp / battle.playerMaxHp >= battle.enemyHp / battle.enemyMaxHp;
-    } else {
-      battle.round += 1;
+  // Cleared full area!
+  let unlockedBg = null;
+  if (areaNum > (state.quests[clearedKey] || 0)) {
+    state.quests[clearedKey] = areaNum;
+    if (area.unlockBg) {
+      unlockBackground(state, area.unlockBg);
+      unlockedBg = area.unlockBg;
     }
   }
 
-  return battle;
-}
-
-export function finalizeBattle(state, battle) {
-  state.totalBattles += 1;
-  state.stageBattles += 1;
-  addUnique(state.discovered, battle.enemy.id);
-
-  if (state.dp > 0) {
-    state.dp = Math.max(0, state.dp - 2);
-  }
-
-  let unlockedNext = false;
-  if (battle.won) {
-    state.totalWins += 1;
-    state.stageWins += 1;
-    state.effort = Math.min(99, state.effort + 1);
-    state.stageMinutes += 10;
-
-    if (battle.mode === 'boss') {
-      addUnique(state.clearedBosses, battle.zoneId);
-      if (battle.zoneId >= state.unlockedZone && battle.zoneId + 1 < ZONES.length) {
-        state.unlockedZone = battle.zoneId + 1;
-        unlockedNext = true;
-      }
-      state.lastEventMsg = unlockedNext
-        ? `擊敗 BOSS！解鎖 ${getZone(state.unlockedZone).nameZh}！`
-        : `再次制霸 ${getZone(battle.zoneId).nameZh} BOSS！`;
-    } else {
-      state.lastEventMsg = `對戰勝利！擊敗 ${battle.enemy.nameZh}`;
-    }
-  } else {
-    // 25% deterministic injury chance on defeat
-    if (state.totalBattles % 4 === 0 && !state.isSick) {
-      state.isSick = true;
-      state.sickDosesNeeded = 1;
-      state.sickMinutes = 0;
-    }
-    state.lastEventMsg = `惜敗於 ${battle.enemy.nameZh}，再訓練變強吧！`;
-  }
-
-  if (battle.mode === 'wild' || battle.mode === 'boss') {
-    state.pendingEncounter = null;
-  }
-
-  evaluateEvolution(state);
-  updateCareAlert(state);
-  return { ok: true, won: battle.won, unlockedNext, msgZh: state.lastEventMsg, state };
-}
-
-export function getWatchfaceSnapshot(state) {
-  const sp = getSpecies(state.speciesId);
-  const zone = getZone(state.currentZone);
   return {
-    speciesId: state.speciesId,
+    ok: true,
+    cleared: true,
+    area,
+    results,
+    unlockedBg,
+    msg: unlockedBg
+      ? `🎉 ${area.label} 通關！解鎖背景「${BACKGROUNDS[unlockedBg].nameZh}」`
+      : `🎉 ${area.label} 通關！`,
+  };
+}
+
+// Hatch new egg after death (keeping discovered Dex, cleared Quests, unlocked BGs & Backup!)
+export function rebirth(state, version = 1, nowMs = Date.now()) {
+  const useTraited = !!(state.active && state.active.traitedEggDrop);
+  state.active = createPetSlot(version, nowMs, useTraited);
+  state.lastTickMs = nowMs;
+  return {
+    ok: true,
+    traitedEgg: useTraited,
+    msg: useTraited
+      ? `✨ 獲得特徵蛋！Ver.${version} 新生命降臨（永久戰鬥力加成）`
+      : `孵化 Ver.${version} 新數碼蛋！`,
+  };
+}
+
+export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
+  const pet = state.active;
+  const sp = getSpecies(pet.speciesId);
+  const cleared = pet.version === 2 ? state.quests.v2Cleared : state.quests.v1Cleared;
+  return {
+    version: pet.version,
+    speciesId: pet.speciesId,
     nameZh: sp.nameZh,
     stage: sp.stage,
-    hunger: state.hunger,
-    strength: state.strength,
-    poopCount: state.poopCount,
-    isSick: state.isSick ? 1 : 0,
-    isSleeping: state.isSleeping ? 1 : 0,
-    zoneIndex: state.currentZone,
-    zoneName: zone.nameZh,
-    zoneSteps: state.zoneSteps,
-    zoneReq: zone.stepsRequired,
-    hasAlert: state.careAlert || state.pendingEncounter ? 1 : 0,
-    hasEncounter: state.pendingEncounter ? 1 : 0,
-    evoReady: state.evoReadyTarget ? 1 : 0,
-    totalWins: state.totalWins,
-    updatedAt: Date.now(),
+    stageName: STAGE_NAMES[sp.stage] || '',
+    attr: sp.attr,
+    hunger: pet.hunger,
+    strength: pet.strength,
+    dp: pet.dp,
+    maxDp: sp.maxDp,
+    poopCount: pet.poopCount,
+    isSick: pet.isInjured ? 1 : 0,
+    isSleeping: pet.isSleeping ? 1 : 0,
+    isFrozen: pet.isFrozen ? 1 : 0,
+    hasAlert: hasActiveCall(pet) || pet.isInjured || pet.poopCount >= 4 ? 1 : 0,
+    winRate: getWinRatio(pet),
+    zoneIndex: cleared,
+    zoneName: `V${pet.version} A${Math.min(8, cleared + 1)}`,
+    selectedBg: state.settings.selectedBg,
+    timePhase: getTimeOfDayPhase(nowMs),
+    canJogress: canJogress(state) ? 1 : 0,
   };
-}
-
-export function formatAgeText(ageMinutes) {
-  const days = Math.floor(ageMinutes / 1440);
-  const hours = Math.floor((ageMinutes % 1440) / 60);
-  if (days > 0) return `${days}日${hours}時`;
-  if (hours > 0) return `${hours}時${Math.floor(ageMinutes % 60)}分`;
-  return `${Math.max(0, Math.floor(ageMinutes))}分`;
 }

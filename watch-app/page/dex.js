@@ -4,97 +4,256 @@ import {
   prop,
   align,
   text_style,
+  setStatusBarVisible,
 } from '@zos/ui'
 import { onKey, offKey, KEY_UP, KEY_DOWN, KEY_SELECT, KEY_EVENT_CLICK } from '@zos/interaction'
 import { back } from '@zos/router'
-import { getAppState, vibe } from '../utils/bridge'
-import { SPECIES_ORDER, getSpecies, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
+import { getAppState, saveState, vibe } from '../utils/bridge'
+import { rebirth } from '../utils/engine'
+import { DEX_SPECIES, getSpecies, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
+import { BACKGROUNDS, BG_ORDER } from '../utils/quests'
 
 Page({
   state: {
-    index: 0,
+    tab: 'dex', // 'dex' | 'bg' | 'set'
+    dexIdx: 0,
+    bgIdx: 0,
     widgets: {},
+    keyHandler: null,
   },
 
   build() {
+    setStatusBarVisible(false)
     const st = getAppState()
-    const startIdx = SPECIES_ORDER.indexOf(st.speciesId)
-    this.state.index = startIdx >= 0 ? startIdx : 0
+    const curSpIdx = DEX_SPECIES.indexOf(st.active.speciesId)
+    if (curSpIdx >= 0) this.state.dexIdx = curSpIdx
+    const curBgIdx = BG_ORDER.indexOf(st.settings.selectedBg)
+    if (curBgIdx >= 0) this.state.bgIdx = curBgIdx
 
     createWidget(widget.IMG, { x: 0, y: 0, w: 480, h: 480, src: 'bg_app.png' })
 
+    // 3 top tab buttons
+    this.state.widgets.tabDex = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 38,
+      w: 104,
+      h: 40,
+      radius: 12,
+      normal_color: 0x0284c7,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 18,
+      text: '圖鑑',
+      click_func: () => this.switchTab('dex'),
+    })
+    this.state.widgets.tabBg = createWidget(widget.BUTTON, {
+      x: 188,
+      y: 38,
+      w: 104,
+      h: 40,
+      radius: 12,
+      normal_color: 0x1e293b,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 18,
+      text: '背景',
+      click_func: () => this.switchTab('bg'),
+    })
+    this.state.widgets.tabSet = createWidget(widget.BUTTON, {
+      x: 298,
+      y: 38,
+      w: 104,
+      h: 40,
+      radius: 12,
+      normal_color: 0x1e293b,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 18,
+      text: '設定',
+      click_func: () => this.switchTab('set'),
+    })
+
+    // Header text
     this.state.widgets.header = createWidget(widget.TEXT, {
-      x: 90,
-      y: 36,
-      w: 300,
-      h: 32,
+      x: 64,
+      y: 86,
+      w: 352,
+      h: 30,
       color: 0xfde047,
-      text_size: 22,
-      align_h: align.CENTER_H,
-      text: '',
-    })
-
-    this.state.widgets.sprite = createWidget(widget.IMG, {
-      x: 176,
-      y: 78,
-      w: 128,
-      h: 128,
-      src: 'sprites/egg_flame_0.png',
-    })
-
-    this.state.widgets.mysteryText = createWidget(widget.TEXT, {
-      x: 176,
-      y: 112,
-      w: 128,
-      h: 64,
-      color: 0x475569,
-      text_size: 48,
+      text_size: 21,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
-      text: '?',
-    })
-
-    this.state.widgets.nameText = createWidget(widget.TEXT, {
-      x: 60,
-      y: 212,
-      w: 360,
-      h: 34,
-      color: 0xf8fafc,
-      text_size: 26,
-      align_h: align.CENTER_H,
       text: '',
     })
 
-    this.state.widgets.detailText = createWidget(widget.TEXT, {
-      x: 60,
-      y: 252,
-      w: 360,
-      h: 116,
-      color: 0xcbd5e1,
+    // Left / Right navigation arrows (for Dex & BG tabs)
+    this.state.widgets.prevBtn = createWidget(widget.BUTTON, {
+      x: 52,
+      y: 146,
+      w: 62,
+      h: 62,
+      radius: 14,
+      normal_color: 0x1e293b,
+      press_color: 0x334155,
+      color: 0x38bdf8,
+      text_size: 24,
+      text: '◀',
+      click_func: () => this.stepItem(-1),
+    })
+    this.state.widgets.nextBtn = createWidget(widget.BUTTON, {
+      x: 366,
+      y: 146,
+      w: 62,
+      h: 62,
+      radius: 14,
+      normal_color: 0x1e293b,
+      press_color: 0x334155,
+      color: 0x38bdf8,
+      text_size: 24,
+      text: '▶',
+      click_func: () => this.stepItem(1),
+    })
+
+    // Dex sprite preview
+    this.state.widgets.dexSprite = createWidget(widget.IMG, {
+      x: 184,
+      y: 122,
+      w: 112,
+      h: 112,
+      src: 'sprites/greymon_0.png',
+    })
+
+    // BG preview image (scaled inside 210x120)
+    this.state.widgets.bgPreview = createWidget(widget.IMG, {
+      x: 135,
+      y: 122,
+      w: 210,
+      h: 120,
+      auto_scale: true,
+      src: 'bgs/grasslands.png',
+    })
+    this.state.widgets.bgPreview.setProperty(prop.VISIBLE, false)
+
+    // Info text (Dex / BG)
+    this.state.widgets.infoText = createWidget(widget.TEXT, {
+      x: 56,
+      y: 244,
+      w: 368,
+      h: 90,
+      color: 0xe2e8f0,
       text_size: 19,
       align_h: align.CENTER_H,
-      align_v: align.TOP,
+      align_v: align.CENTER_V,
       text_style: text_style.WRAP,
       text: '',
     })
 
-    createWidget(widget.BUTTON, {
-      x: 78,
-      y: 374,
-      w: 96,
-      h: 48,
-      radius: 14,
-      normal_color: 0x1e293b,
-      press_color: 0x334155,
+    // Apply BG button
+    this.state.widgets.applyBgBtn = createWidget(widget.BUTTON, {
+      x: 100,
+      y: 336,
+      w: 280,
+      h: 52,
+      radius: 16,
+      normal_color: 0x059669,
+      press_color: 0x10b981,
       color: 0xffffff,
-      text_size: 20,
-      text: '上一隻',
-      click_func: () => this.shift(-1),
+      text_size: 21,
+      text: '套用此背景',
+      click_func: () => this.applyBg(),
     })
+    this.state.widgets.applyBgBtn.setProperty(prop.VISIBLE, false)
+
+    // Settings buttons (visible only in 'set' tab)
+    this.state.widgets.speedBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 128,
+      w: 324,
+      h: 58,
+      radius: 16,
+      normal_color: 0x0284c7,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 21,
+      text: '育成速度: 1x 原速',
+      click_func: () => {
+        const s = getAppState()
+        s.settings.speedMultiplier = s.settings.speedMultiplier === 2 ? 1 : 2
+        saveState(s)
+        vibe('light')
+        this.render()
+      },
+    })
+    this.state.widgets.speedBtn.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.stepDpBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 198,
+      w: 324,
+      h: 58,
+      radius: 16,
+      normal_color: 0x0f766e,
+      press_color: 0x14b8a6,
+      color: 0xffffff,
+      text_size: 21,
+      text: '步數回 DP (+2/千步): 開',
+      click_func: () => {
+        const s = getAppState()
+        s.settings.stepDpEnabled = !s.settings.stepDpEnabled
+        saveState(s)
+        vibe('light')
+        this.render()
+      },
+    })
+    this.state.widgets.stepDpBtn.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.newV1Btn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 268,
+      w: 156,
+      h: 56,
+      radius: 16,
+      normal_color: 0x991b1b,
+      press_color: 0xef4444,
+      color: 0xffffff,
+      text_size: 18,
+      text: '重孵 Ver.1 蛋',
+      click_func: () => {
+        const s = getAppState()
+        rebirth(s, 1, Date.now())
+        saveState(s)
+        vibe('notify')
+        back()
+      },
+    })
+    this.state.widgets.newV1Btn.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.newV2Btn = createWidget(widget.BUTTON, {
+      x: 246,
+      y: 268,
+      w: 156,
+      h: 56,
+      radius: 16,
+      normal_color: 0x1e40af,
+      press_color: 0x3b82f6,
+      color: 0xffffff,
+      text_size: 18,
+      text: '重孵 Ver.2 蛋',
+      click_func: () => {
+        const s = getAppState()
+        rebirth(s, 2, Date.now())
+        saveState(s)
+        vibe('notify')
+        back()
+      },
+    })
+    this.state.widgets.newV2Btn.setProperty(prop.VISIBLE, false)
+
+    // Back button
     createWidget(widget.BUTTON, {
-      x: 192,
-      y: 374,
-      w: 96,
+      x: 150,
+      y: 398,
+      w: 180,
       h: 48,
       radius: 14,
       normal_color: 0x334155,
@@ -104,84 +263,168 @@ Page({
       text: '返回',
       click_func: () => back(),
     })
-    createWidget(widget.BUTTON, {
-      x: 306,
-      y: 374,
-      w: 96,
-      h: 48,
-      radius: 14,
-      normal_color: 0x1e293b,
-      press_color: 0x334155,
-      color: 0xffffff,
-      text_size: 20,
-      text: '下一隻',
-      click_func: () => this.shift(1),
-    })
+
+    this.state.keyHandler = (key, keyEvent) => {
+      if (keyEvent !== KEY_EVENT_CLICK) return false
+      if (key === KEY_UP) {
+        this.stepItem(-1)
+        return true
+      }
+      if (key === KEY_DOWN) {
+        this.stepItem(1)
+        return true
+      }
+      if (key === KEY_SELECT) {
+        if (this.state.tab === 'bg') {
+          this.applyBg()
+        } else {
+          const order = ['dex', 'bg', 'set']
+          this.switchTab(order[(order.indexOf(this.state.tab) + 1) % 3])
+        }
+        return true
+      }
+      return false
+    }
+    try {
+      onKey({ callback: this.state.keyHandler })
+    } catch (_e) {}
 
     this.render()
-
-    onKey({
-      callback: (key, keyEvent) => {
-        if (keyEvent !== KEY_EVENT_CLICK) return false
-        if (key === KEY_UP) {
-          this.shift(-1)
-          return true
-        }
-        if (key === KEY_DOWN) {
-          this.shift(1)
-          return true
-        }
-        if (key === KEY_SELECT) {
-          back()
-          return true
-        }
-        return false
-      },
-    })
   },
 
-  shift(delta) {
-    this.state.index = (this.state.index + delta + SPECIES_ORDER.length) % SPECIES_ORDER.length
+  switchTab(tab) {
+    this.state.tab = tab
     vibe('light')
+    this.render()
+  },
+
+  stepItem(delta) {
+    if (this.state.tab === 'dex') {
+      this.state.dexIdx = (this.state.dexIdx + delta + DEX_SPECIES.length) % DEX_SPECIES.length
+      vibe('light')
+      this.render()
+    } else if (this.state.tab === 'bg') {
+      this.state.bgIdx = (this.state.bgIdx + delta + BG_ORDER.length) % BG_ORDER.length
+      vibe('light')
+      this.render()
+    }
+  },
+
+  applyBg() {
+    const st = getAppState()
+    const bgId = BG_ORDER[this.state.bgIdx]
+    if (!st.unlockedBgs.includes(bgId)) {
+      vibe('strong')
+      return
+    }
+    st.settings.selectedBg = bgId
+    saveState(st)
+    vibe('notify')
     this.render()
   },
 
   render() {
     const st = getAppState()
-    const id = SPECIES_ORDER[this.state.index]
-    const sp = getSpecies(id)
-    const found = st.discovered.indexOf(id) !== -1
+    const t = this.state.tab
 
-    this.state.widgets.header.setProperty(
-      prop.TEXT,
-      `圖鑑 ${this.state.index + 1}/${SPECIES_ORDER.length}  (已發現 ${st.discovered.length})`
-    )
-    if (found) {
-      this.state.widgets.sprite.setProperty(prop.VISIBLE, true)
-      this.state.widgets.sprite.setProperty(prop.MORE, {
-        x: 176,
-        y: 78,
-        w: 128,
-        h: 128,
-        src: `sprites/${sp.id}_0.png`,
-      })
-      this.state.widgets.mysteryText.setProperty(prop.VISIBLE, false)
-      this.state.widgets.nameText.setProperty(
+    const tabColor = (k) => (t === k ? 0x0284c7 : 0x1e293b)
+    this.state.widgets.tabDex.setProperty(prop.MORE, {
+      x: 78, y: 38, w: 104, h: 40, radius: 12,
+      normal_color: tabColor('dex'), press_color: 0x38bdf8, color: 0xffffff, text_size: 18,
+      text: `圖鑑 ${st.discovered.length}/35`,
+    })
+    this.state.widgets.tabBg.setProperty(prop.MORE, {
+      x: 188, y: 38, w: 104, h: 40, radius: 12,
+      normal_color: tabColor('bg'), press_color: 0x38bdf8, color: 0xffffff, text_size: 18,
+      text: `背景 ${st.unlockedBgs.length}/7`,
+    })
+    this.state.widgets.tabSet.setProperty(prop.MORE, {
+      x: 298, y: 38, w: 104, h: 40, radius: 12,
+      normal_color: tabColor('set'), press_color: 0x38bdf8, color: 0xffffff, text_size: 18,
+      text: '設定',
+    })
+
+    const isDex = t === 'dex'
+    const isBg = t === 'bg'
+    const isSet = t === 'set'
+
+    this.state.widgets.prevBtn.setProperty(prop.VISIBLE, isDex || isBg)
+    this.state.widgets.nextBtn.setProperty(prop.VISIBLE, isDex || isBg)
+    this.state.widgets.dexSprite.setProperty(prop.VISIBLE, isDex)
+    this.state.widgets.bgPreview.setProperty(prop.VISIBLE, isBg)
+    this.state.widgets.infoText.setProperty(prop.VISIBLE, isDex || isBg)
+    this.state.widgets.applyBgBtn.setProperty(prop.VISIBLE, isBg)
+
+    this.state.widgets.speedBtn.setProperty(prop.VISIBLE, isSet)
+    this.state.widgets.stepDpBtn.setProperty(prop.VISIBLE, isSet)
+    this.state.widgets.newV1Btn.setProperty(prop.VISIBLE, isSet)
+    this.state.widgets.newV2Btn.setProperty(prop.VISIBLE, isSet)
+
+    if (isDex) {
+      const id = DEX_SPECIES[this.state.dexIdx]
+      const sp = getSpecies(id)
+      const unlocked = st.discovered.includes(id)
+      const verTag = sp.version === 0 ? 'V1+V2 合體' : `Ver.${sp.version}`
+      this.state.widgets.header.setProperty(
         prop.TEXT,
-        `${sp.nameZh} · ${STAGE_NAMES[sp.stage]}`
+        `#${this.state.dexIdx + 1}/35 · ${verTag} · ${STAGE_NAMES[sp.stage]}`
       )
-      const hint = sp.evolutions.length > 0 ? sp.evolutions[0].hintZh : '究極體終點'
-      this.state.widgets.detailText.setProperty(
+      this.state.widgets.dexSprite.setProperty(prop.MORE, {
+        x: 184,
+        y: 122,
+        w: 112,
+        h: 112,
+        src: unlocked ? `sprites/${id}_0.png` : 'icons/icon_dex.png',
+      })
+      if (unlocked) {
+        this.state.widgets.infoText.setProperty(
+          prop.TEXT,
+          `${sp.nameZh} [${ATTR_NAMES[sp.attr] || '無'}]\n` +
+          `基礎戰力 ${sp.basePower} · 上限DP ${sp.maxDp} · 體重 ${sp.minWeight}G\n` +
+          `睡眠 ${sp.sleepHour}:00 - ${sp.wakeHour}:00`
+        )
+      } else {
+        this.state.widgets.infoText.setProperty(
+          prop.TEXT,
+          `??? (未收錄 · ${STAGE_NAMES[sp.stage]})\n版本：${verTag}\n透過育成進化或合體解鎖圖鑑`
+        )
+      }
+    } else if (isBg) {
+      const bgId = BG_ORDER[this.state.bgIdx]
+      const bg = BACKGROUNDS[bgId]
+      const unlocked = st.unlockedBgs.includes(bgId)
+      const active = st.settings.selectedBg === bgId
+      this.state.widgets.header.setProperty(
         prop.TEXT,
-        `屬性：${ATTR_NAMES[sp.attr]}  必殺：${sp.skillZh}\nHP ${sp.hp}  攻 ${sp.atk}  防 ${sp.def}  速 ${sp.spd}\n${sp.descZh}\n進化：${hint}`
+        `背景 ${this.state.bgIdx + 1}/7 · ${bg.nameZh}`
+      )
+      this.state.widgets.bgPreview.setProperty(prop.MORE, {
+        x: 135,
+        y: 122,
+        w: 210,
+        h: 120,
+        auto_scale: true,
+        src: `bgs/${bgId}.png`,
+      })
+      this.state.widgets.infoText.setProperty(
+        prop.TEXT,
+        unlocked
+          ? (active ? '✅ 目前使用中的彩色舞台背景' : '已解鎖！點擊下方按鈕套用')
+          : `🔒 未解鎖\n條件：${bg.unlockDesc}`
+      )
+      this.state.widgets.applyBgBtn.setProperty(
+        prop.TEXT,
+        active ? '✅ 使用中' : unlocked ? '套用此背景' : '🔒 尚未解鎖'
       )
     } else {
-      this.state.widgets.sprite.setProperty(prop.VISIBLE, false)
-      this.state.widgets.mysteryText.setProperty(prop.VISIBLE, true)
-      this.state.widgets.nameText.setProperty(prop.TEXT, `??? · ${STAGE_NAMES[sp.stage]}`)
-      this.state.widgets.detailText.setProperty(
+      this.state.widgets.header.setProperty(prop.TEXT, 'DMC Ver.1 & Ver.2 設定')
+      this.state.widgets.speedBtn.setProperty(
         prop.TEXT,
-        `尚未遇見或培育出此數碼獸\n繼續計步冒險或嘗試不同育成失誤數解鎖！`
+        st.settings.speedMultiplier === 2 ? '⚡ 育成速度：2x 雙倍速' : '⏱️ 育成速度：1x 官方原速'
+      )
+      this.state.widgets.stepDpBtn.setProperty(
+        prop.TEXT,
+        st.settings.stepDpEnabled ? '👟 步數回 DP (+2/千步)：開' : '👟 步數回 DP：關 (純原版)'
       )
     }
   },

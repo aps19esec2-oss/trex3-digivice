@@ -354,6 +354,65 @@ def compute_aod_opr(clock_aod, worst_sprite):
     return (lit / total) * 100.0
 
 
+def make_stage_bg(bg_id):
+    """300x176 crisp DMC Color stage backdrop rendered inside central arena frame."""
+    w, h = 300, 176
+    img = Image.new("RGBA", (w, h), (10, 12, 18, 255))
+    draw = ImageDraw.Draw(img)
+
+    if bg_id == "grasslands":
+        # Sky + pixel clouds + green hills + floor
+        draw.rectangle([0, 0, w, 126], fill=(20, 62, 112, 255))
+        draw.rectangle([0, 88, w, 126], fill=(32, 92, 140, 255))
+        draw.ellipse([26, 20, 82, 42], fill=(210, 236, 255, 190))
+        draw.ellipse([198, 28, 266, 52], fill=(210, 236, 255, 180))
+        draw.ellipse([-30, 96, 170, 180], fill=(26, 108, 62, 255))
+        draw.ellipse([120, 104, 330, 186], fill=(20, 88, 52, 255))
+        draw.rectangle([0, 134, w, h], fill=(18, 72, 42, 255))
+        draw.line([0, 134, w, 134], fill=(74, 222, 128, 255), width=2)
+    elif bg_id == "desert":
+        draw.rectangle([0, 0, w, 126], fill=(92, 44, 24, 255))
+        draw.rectangle([0, 76, w, 126], fill=(142, 68, 26, 255))
+        draw.ellipse([214, 18, 256, 60], fill=(250, 204, 21, 255))
+        draw.polygon([(0, 134), (72, 92), (160, 134)], fill=(168, 98, 42, 255))
+        draw.polygon([(115, 134), (210, 86), (300, 134)], fill=(140, 76, 30, 255))
+        draw.rectangle([0, 134, w, h], fill=(120, 66, 28, 255))
+        draw.line([0, 134, w, 134], fill=(253, 186, 116, 255), width=2)
+    elif bg_id == "office":
+        draw.rectangle([0, 0, w, h], fill=(18, 24, 34, 255))
+        for wx in range(20, 280, 68):
+            draw.rectangle([wx, 18, wx + 44, 88], fill=(12, 34, 56, 255), outline=(56, 72, 94, 255), width=2)
+        draw.rectangle([0, 132, w, h], fill=(28, 34, 46, 255))
+        draw.line([0, 132, w, 132], fill=(100, 116, 139, 255), width=2)
+    elif bg_id == "grid":
+        draw.rectangle([0, 0, w, h], fill=(6, 18, 14, 255))
+        for gx in range(0, w, 20):
+            draw.line([gx, 0, gx, h], fill=(16, 84, 56, 255), width=1)
+        for gy in range(0, h, 20):
+            draw.line([0, gy, w, gy], fill=(16, 84, 56, 255), width=1)
+        draw.line([0, 136, w, 136], fill=(74, 222, 128, 255), width=2)
+    elif bg_id == "dmc_logo":
+        draw.rectangle([0, 0, w, h], fill=(16, 20, 42, 255))
+        draw.rectangle([10, 10, w - 10, h - 10], outline=(56, 189, 248, 255), width=2)
+        draw.line([0, 136, w, 136], fill=(250, 204, 21, 255), width=2)
+        for i in range(0, w, 30):
+            draw.line([i, 136, i + 12, h], fill=(37, 99, 235, 255), width=2)
+    elif bg_id == "box_art":
+        draw.rectangle([0, 0, w, h], fill=(44, 14, 14, 255))
+        for r in range(20, 180, 22):
+            draw.ellipse([150 - r, 88 - r, 150 + r, 88 + r], outline=(180, 48, 24, 180), width=2)
+        draw.rectangle([0, 136, w, h], fill=(28, 12, 16, 255))
+        draw.line([0, 136, w, 136], fill=(255, 122, 24, 255), width=2)
+    elif bg_id == "anniv_25":
+        draw.rectangle([0, 0, w, h], fill=(22, 16, 38, 255))
+        draw.rectangle([8, 8, w - 8, h - 8], outline=(250, 204, 21, 255), width=3)
+        for sx, sy in ((36, 28), (92, 48), (242, 32), (264, 72), (56, 86)):
+            draw.rectangle([sx, sy, sx + 4, sy + 4], fill=(253, 224, 71, 255))
+        draw.line([0, 136, w, 136], fill=(192, 132, 252, 255), width=2)
+
+    return img
+
+
 def main():
     with open(SPRITES_JSON, "r", encoding="utf-8") as f:
         data = json.load(f)
@@ -367,12 +426,12 @@ def main():
             shutil.rmtree(d)
         d.mkdir(parents=True, exist_ok=True)
 
-    for sub in ("sprites", "sprites_sm", "icons"):
+    for sub in ("sprites", "sprites_sm", "icons", "bgs"):
         (APP_ASSETS / sub).mkdir(parents=True, exist_ok=True)
     for sub in ("sprites", "aod", "icons", "clock", "clock_aod"):
         (WF_ASSETS / sub).mkdir(parents=True, exist_ok=True)
 
-    # Generate all 22 species sprites
+    # Generate all 37 DMC Ver.1 & Ver.2 sprites (35 Digimon + 2 Eggs)
     largest_aod = None
     largest_aod_lit = -1
     for sp_id, frames in sprites.items():
@@ -405,10 +464,14 @@ def main():
     for name, grid in icons.items():
         ic48 = render_grid(grid, palette, scale=3)
         ic48.save(APP_ASSETS / "icons" / f"{name}.png")
-        if name in ("heart_on", "heart_off", "poop", "sick", "zzz", "alert", "crown"):
+        if name in ("heart_on", "heart_off", "poop", "sick", "zzz", "freeze", "alert", "crown"):
             ic32 = render_grid(grid, palette, scale=2)
             ic32.save(APP_ASSETS / "icons" / f"{name}_sm.png")
             ic32.save(WF_ASSETS / "icons" / f"{name}_sm.png")
+
+    # Generate 7 unlockable DMC stage backdrops
+    for bg_id in ("grasslands", "desert", "office", "grid", "dmc_logo", "box_art", "anniv_25"):
+        make_stage_bg(bg_id).save(APP_ASSETS / "bgs" / f"{bg_id}.png")
 
     # Generate circular AMOLED backgrounds
     bg_app = make_circular_bg("app")
@@ -442,10 +505,10 @@ def main():
     if opr > 10.0:
         raise RuntimeError(f"AOD OPR {opr:.2f}% exceeds 10.0% budget!")
 
-    # Icons
-    pyrorex_img = render_grid(sprites["pyrorex"][0], palette, scale=8)
-    make_app_icon(pyrorex_img).save(APP_ASSETS / "icon.png")
-    make_wf_icon(bg_wf, pyrorex_img, clock_norm).save(WF_ASSETS / "icon.png")
+    # Icons (iconic DMC Ver.1 Greymon mascot!)
+    mascot_img = render_grid(sprites["greymon"][0], palette, scale=8)
+    make_app_icon(mascot_img).save(APP_ASSETS / "icon.png")
+    make_wf_icon(bg_wf, mascot_img, clock_norm).save(WF_ASSETS / "icon.png")
 
     app_count = sum(1 for _ in APP_ASSETS.rglob("*.png"))
     wf_count = sum(1 for _ in WF_ASSETS.rglob("*.png"))

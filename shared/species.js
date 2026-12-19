@@ -1,727 +1,432 @@
-// Shared 22-species Digivice roster (pure ES module, zero DOM/Zepp imports)
+// Digital Monster COLOR (DMC) Ver.1 & Ver.2 — 35 Unique Digimon + 2 Digi-Eggs
+// Authentic attributes, evolution requirements, DP, Base Power, sleep schedules & heal doses
+
+export const STAGE = {
+  EGG: 0,
+  BABY1: 1,
+  BABY2: 2,
+  CHILD: 3,
+  ADULT: 4,
+  PERFECT: 5,
+  ULTIMATE: 6,
+  ULTRA: 7, // VI+ Jogress (Omegamon Alter-S)
+};
 
 export const STAGE_NAMES = {
   0: '數碼蛋',
-  1: '幼年I',
-  2: '幼年II',
+  1: '幼年期 I',
+  2: '幼年期 II',
   3: '成長期',
   4: '成熟期',
   5: '完全體',
   6: '究極體',
+  7: '合體究極',
+};
+
+export const ATTR = {
+  FR: 'Fr', // 自由
+  VA: 'Va', // 疫苗
+  DA: 'Da', // 資料
+  VI: 'Vi', // 病毒
 };
 
 export const ATTR_NAMES = {
-  FREE: '無',
-  VACCINE: '疫苗',
-  DATA: '資料',
-  VIRUS: '病毒',
+  Fr: '自由',
+  Va: '疫苗',
+  Da: '資料',
+  Vi: '病毒',
 };
 
-export const ATTR_COLORS = {
-  FREE: 0xb0b8c4,
-  VACCINE: 0x38bdf8,
-  DATA: 0x4ade80,
-  VIRUS: 0xf472b6,
-};
-
-export function getAttrMultiplier(atkAttr, defAttr) {
-  if (!atkAttr || !defAttr || atkAttr === 'FREE' || defAttr === 'FREE') {
-    return 1.0;
-  }
+// DMC Color official attribute advantage: +5% / -5% hitrate
+// Va > Vi > Da > Va; Fr = 0
+export function getAttrAdvantage(attackerAttr, defenderAttr) {
+  if (attackerAttr === 'Fr' || defenderAttr === 'Fr' || attackerAttr === defenderAttr) return 0;
   if (
-    (atkAttr === 'VACCINE' && defAttr === 'VIRUS') ||
-    (atkAttr === 'VIRUS' && defAttr === 'DATA') ||
-    (atkAttr === 'DATA' && defAttr === 'VACCINE')
+    (attackerAttr === 'Va' && defenderAttr === 'Vi') ||
+    (attackerAttr === 'Vi' && defenderAttr === 'Da') ||
+    (attackerAttr === 'Da' && defenderAttr === 'Va')
   ) {
-    return 1.25;
+    return 5;
   }
-  if (
-    (atkAttr === 'VIRUS' && defAttr === 'VACCINE') ||
-    (atkAttr === 'DATA' && defAttr === 'VIRUS') ||
-    (atkAttr === 'VACCINE' && defAttr === 'DATA')
-  ) {
-    return 0.85;
-  }
-  return 1.0;
+  return -5;
 }
 
+// DMC Color official evolution timers (ms) at 1x speed
+export const STAGE_EVO_MS = {
+  0: 8 * 1000,               // Egg -> Baby I: 8 seconds
+  1: 10 * 60 * 1000,         // Baby I -> Baby II: 10 minutes
+  2: 12 * 60 * 60 * 1000,    // Baby II -> Child: 12 hours
+  3: 24 * 60 * 60 * 1000,    // Child -> Adult: 24 hours
+  4: 36 * 60 * 60 * 1000,    // Adult -> Perfect: 36 hours
+  5: 48 * 60 * 60 * 1000,    // Perfect -> Ultimate: 48 hours
+  6: null,                   // Ultimate (Jogress only)
+  7: null,                   // Ultra (max)
+};
+
+// DMC Color official Power bonus for Full Strength (4 hearts) & Traited Egg
+export const STAGE_POWER_BONUS = {
+  0: 0,
+  1: 0,
+  2: 0,
+  3: 5,
+  4: 8,
+  5: 15,
+  6: 25,
+  7: 25,
+};
+
+// DMC Color poop intervals (ms)
+export const STAGE_POOP_MS = {
+  0: null,
+  1: 3 * 60 * 1000,
+  2: 60 * 60 * 1000,
+  3: 120 * 60 * 1000,
+  4: 120 * 60 * 1000,
+  5: 120 * 60 * 1000,
+  6: 120 * 60 * 1000,
+  7: 120 * 60 * 1000,
+};
+
+// Base Power, DP, decay minutes, bedtime hour (all wake at 08:00), minWeight, healDoses
 export const SPECIES = {
-  // === Stage 0: Eggs (2) ===
-  egg_flame: {
-    id: 'egg_flame',
-    nameZh: '烈焰數碼蛋',
-    nameEn: 'Flame Egg',
-    stage: 0,
-    attr: 'FREE',
-    hp: 10,
-    atk: 1,
-    def: 1,
-    spd: 1,
-    skillZh: '微溫脈動',
-    skillColor: 0xff7043,
-    accentColor: 0xff7043,
-    sleepHour: 23,
-    wakeHour: 7,
-    evoMinutes: 1,
-    descZh: '蘊含灼熱火種嘅數碼蛋，輕拍或等 1 分鐘就會孵化。',
-    evolutions: [
-      { targetId: 'embermon', req: {}, hintZh: '孵化後成為火球仔' },
-    ],
+  // === EGGS ===
+  egg_v1: {
+    id: 'egg_v1', ver: 1, stage: 0, attr: 'Fr',
+    nameZh: 'Ver.1 數碼蛋', nameEn: 'Ver.1 Egg',
+    basePower: 0, maxDp: 0, hungerMin: 999, strengthMin: 999, bedHour: 24, minWeight: 5, healDoses: 1,
+    evolvesTo: ['botamon'],
   },
-  egg_frost: {
-    id: 'egg_frost',
-    nameZh: '冰晶數碼蛋',
-    nameEn: 'Frost Egg',
-    stage: 0,
-    attr: 'FREE',
-    hp: 10,
-    atk: 1,
-    def: 1,
-    spd: 1,
-    skillZh: '寒氣共鳴',
-    skillColor: 0x38bdf8,
-    accentColor: 0x38bdf8,
-    sleepHour: 23,
-    wakeHour: 7,
-    evoMinutes: 1,
-    descZh: '散發冰藍色微光嘅數碼蛋，入面沉睡住北極靈獸。',
-    evolutions: [
-      { targetId: 'puffmon', req: {}, hintZh: '孵化後成為霜毛球' },
-    ],
+  egg_v2: {
+    id: 'egg_v2', ver: 2, stage: 0, attr: 'Fr',
+    nameZh: 'Ver.2 數碼蛋', nameEn: 'Ver.2 Egg',
+    basePower: 0, maxDp: 0, hungerMin: 999, strengthMin: 999, bedHour: 24, minWeight: 5, healDoses: 1,
+    evolvesTo: ['punimon'],
   },
 
-  // === Stage 1: Baby I (2) ===
-  embermon: {
-    id: 'embermon',
-    nameZh: '火球仔',
-    nameEn: 'Embermon',
-    stage: 1,
-    attr: 'FREE',
-    hp: 40,
-    atk: 8,
-    def: 5,
-    spd: 6,
-    skillZh: '火星吐息',
-    skillColor: 0xff6b35,
-    accentColor: 0xff8a3d,
-    sleepHour: 20,
-    wakeHour: 7,
-    evoMinutes: 15,
-    descZh: '啱啱孵化嘅火系寶寶，身體暖笠笠，肚餓得好快。',
-    evolutions: [
-      { targetId: 'korodino', req: {}, hintZh: '15 分鐘後自然進化' },
-    ],
+  // ================== DMC VER.1 (18) ==================
+  botamon: {
+    id: 'botamon', ver: 1, stage: 1, attr: 'Fr',
+    nameZh: '黑球獸', nameEn: 'Botamon',
+    basePower: 0, maxDp: 0, hungerMin: 3, strengthMin: 3, bedHour: 24, minWeight: 5, healDoses: 1,
+    evolvesTo: ['koromon'],
   },
-  puffmon: {
-    id: 'puffmon',
-    nameZh: '霜毛球',
-    nameEn: 'Puffmon',
-    stage: 1,
-    attr: 'FREE',
-    hp: 42,
-    atk: 7,
-    def: 6,
-    spd: 6,
-    skillZh: '冰霧泡泡',
-    skillColor: 0x67e8f9,
-    accentColor: 0x67e8f9,
-    sleepHour: 20,
-    wakeHour: 7,
-    evoMinutes: 15,
-    descZh: '軟綿綿嘅冰晶寶寶，鍾意喺清涼地方跳嚟跳去。',
-    evolutions: [
-      { targetId: 'tsunocub', req: {}, hintZh: '15 分鐘後自然進化' },
-    ],
+  koromon: {
+    id: 'koromon', ver: 1, stage: 2, attr: 'Fr',
+    nameZh: '滾球獸', nameEn: 'Koromon',
+    basePower: 0, maxDp: 0, hungerMin: 30, strengthMin: 30, bedHour: 20, minWeight: 10, healDoses: 1,
+    evolvesTo: ['agumon', 'betamon'],
   },
-
-  // === Stage 2: Baby II (2) ===
-  korodino: {
-    id: 'korodino',
-    nameZh: '炎牙仔',
-    nameEn: 'Korodino',
-    stage: 2,
-    attr: 'FREE',
-    hp: 65,
-    atk: 14,
-    def: 9,
-    spd: 10,
-    skillZh: '炙熱咬擊',
-    skillColor: 0xff5722,
-    accentColor: 0xff7043,
-    sleepHour: 21,
-    wakeHour: 7,
-    evoMinutes: 60,
-    descZh: '精力充沛嘅小火龍，開始有明顯獠牙同好勝心。',
-    evolutions: [
-      {
-        targetId: 'pyrorex',
-        req: { maxMistakes: 2 },
-        hintZh: '失誤 ≤ 2 次',
-      },
-      {
-        targetId: 'sparkcub',
-        req: {},
-        hintZh: '失誤 ≥ 3 次時分支進化',
-      },
-    ],
+  agumon: {
+    id: 'agumon', ver: 1, stage: 3, attr: 'Va',
+    nameZh: '亞古獸', nameEn: 'Agumon',
+    basePower: 25, maxDp: 20, hungerMin: 48, strengthMin: 48, bedHour: 20, minWeight: 20, healDoses: 1,
+    evolvesTo: ['greymon', 'devimon', 'meramon', 'tyranomon', 'numemon'],
   },
-  tsunocub: {
-    id: 'tsunocub',
-    nameZh: '獨角霜',
-    nameEn: 'Tsunocub',
-    stage: 2,
-    attr: 'FREE',
-    hp: 68,
-    atk: 12,
-    def: 11,
-    spd: 11,
-    skillZh: '霜角衝撞',
-    skillColor: 0x38bdf8,
-    accentColor: 0x38bdf8,
-    sleepHour: 21,
-    wakeHour: 7,
-    evoMinutes: 60,
-    descZh: '額頭生出細小冰角，性格冷靜又好動，鍾意跟住主人行路。',
-    evolutions: [
-      {
-        targetId: 'glacipup',
-        req: { maxMistakes: 2 },
-        hintZh: '失誤 ≤ 2 次',
-      },
-      {
-        targetId: 'aquafin',
-        req: {},
-        hintZh: '失誤 ≥ 3 次時分支進化',
-      },
-    ],
+  betamon: {
+    id: 'betamon', ver: 1, stage: 3, attr: 'Vi',
+    nameZh: '比特獸', nameEn: 'Betamon',
+    basePower: 20, maxDp: 20, hungerMin: 48, strengthMin: 48, bedHour: 21, minWeight: 20, healDoses: 1,
+    evolvesTo: ['devimon', 'meramon', 'airdramon', 'seadramon', 'numemon'],
   },
-
-  // === Stage 3: Rookie (4) ===
-  pyrorex: {
-    id: 'pyrorex',
-    nameZh: '焰龍獸',
-    nameEn: 'Pyrorex',
-    stage: 3,
-    attr: 'VACCINE',
-    hp: 110,
-    atk: 24,
-    def: 16,
-    spd: 15,
-    skillZh: '烈焰火球',
-    skillColor: 0xff6b2b,
-    accentColor: 0xff9f1c,
-    sleepHour: 21,
-    wakeHour: 7,
-    evoMinutes: 360,
-    descZh: '雙足企立嘅小暴龍，招牌火焰噴射令敵人膽顫心驚。',
-    evolutions: [
-      {
-        targetId: 'blazereign',
-        req: { maxMistakes: 1, minTrain: 5 },
-        hintZh: '失誤 ≤ 1・訓練 ≥ 5',
-      },
-      {
-        targetId: 'darktyran',
-        req: { minMistakes: 2, maxMistakes: 4, minWins: 2 },
-        hintZh: '失誤 2–4・勝場 ≥ 2',
-      },
-      {
-        targetId: 'sludgemon',
-        req: { minMistakes: 5 },
-        hintZh: '失誤 ≥ 5 時變異',
-      },
-      {
-        targetId: 'blazereign',
-        req: {},
-        hintZh: '一般育成路線',
-      },
-    ],
+  greymon: {
+    id: 'greymon', ver: 1, stage: 4, attr: 'Va',
+    nameZh: '暴龍獸', nameEn: 'Greymon',
+    basePower: 65, maxDp: 30, hungerMin: 59, strengthMin: 59, bedHour: 21, minWeight: 30, healDoses: 1,
+    evolvesTo: ['metalgreymon_vi'],
   },
-  sparkcub: {
-    id: 'sparkcub',
-    nameZh: '雷爪獸',
-    nameEn: 'Sparkcub',
-    stage: 3,
-    attr: 'DATA',
-    hp: 105,
-    atk: 22,
-    def: 15,
-    spd: 20,
-    skillZh: '雷光爪擊',
-    skillColor: 0xfacc15,
-    accentColor: 0xfacc15,
-    sleepHour: 22,
-    wakeHour: 7,
-    evoMinutes: 360,
-    descZh: '跑得好快嘅雷電系小獸，出爪帶有高壓電弧。',
-    evolutions: [
-      {
-        targetId: 'cryowolf',
-        req: { maxMistakes: 1, minTrain: 4 },
-        hintZh: '失誤 ≤ 1・訓練 ≥ 4',
-      },
-      {
-        targetId: 'darktyran',
-        req: { minMistakes: 2, maxMistakes: 4 },
-        hintZh: '失誤 2–4',
-      },
-      {
-        targetId: 'sludgemon',
-        req: { minMistakes: 5 },
-        hintZh: '失誤 ≥ 5 時變異',
-      },
-      {
-        targetId: 'cryowolf',
-        req: {},
-        hintZh: '一般育成路線',
-      },
-    ],
+  tyranomon: {
+    id: 'tyranomon', ver: 1, stage: 4, attr: 'Da',
+    nameZh: '巨龍獸', nameEn: 'Tyranomon',
+    basePower: 55, maxDp: 30, hungerMin: 48, strengthMin: 48, bedHour: 22, minWeight: 20, healDoses: 2,
+    evolvesTo: ['mamemon'],
   },
-  glacipup: {
-    id: 'glacipup',
-    nameZh: '冰狼獸',
-    nameEn: 'Glacipup',
-    stage: 3,
-    attr: 'DATA',
-    hp: 108,
-    atk: 21,
-    def: 18,
-    spd: 19,
-    skillZh: '寒霜咆哮',
-    skillColor: 0x38bdf8,
-    accentColor: 0x7dd3fc,
-    sleepHour: 21,
-    wakeHour: 7,
-    evoMinutes: 360,
-    descZh: '披住雪白皮毛嘅狼形數碼獸，極度忠心，夜間視覺超強。',
-    evolutions: [
-      {
-        targetId: 'cryowolf',
-        req: { maxMistakes: 1, minTrain: 5 },
-        hintZh: '失誤 ≤ 1・訓練 ≥ 5',
-      },
-      {
-        targetId: 'tidalshell',
-        req: { minMistakes: 2, maxMistakes: 4 },
-        hintZh: '失誤 2–4',
-      },
-      {
-        targetId: 'sludgemon',
-        req: { minMistakes: 5 },
-        hintZh: '失誤 ≥ 5 時變異',
-      },
-      {
-        targetId: 'cryowolf',
-        req: {},
-        hintZh: '一般育成路線',
-      },
-    ],
+  devimon: {
+    id: 'devimon', ver: 1, stage: 4, attr: 'Vi',
+    nameZh: '惡魔獸', nameEn: 'Devimon',
+    basePower: 60, maxDp: 30, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 40, healDoses: 1,
+    evolvesTo: ['metalgreymon_vi'],
   },
-  aquafin: {
-    id: 'aquafin',
-    nameZh: '潮汐獸',
-    nameEn: 'Aquafin',
-    stage: 3,
-    attr: 'VACCINE',
-    hp: 118,
-    atk: 19,
-    def: 20,
-    spd: 16,
-    skillZh: '高壓水柱',
-    skillColor: 0x06b6d4,
-    accentColor: 0x22d3ee,
-    sleepHour: 22,
-    wakeHour: 7,
-    evoMinutes: 360,
-    descZh: '擅長水中冒險嘅數碼獸，體力厚實，防禦力出色。',
-    evolutions: [
-      {
-        targetId: 'tidalshell',
-        req: { maxMistakes: 2, minTrain: 3 },
-        hintZh: '失誤 ≤ 2・訓練 ≥ 3',
-      },
-      {
-        targetId: 'sludgemon',
-        req: { minMistakes: 5 },
-        hintZh: '失誤 ≥ 5 時變異',
-      },
-      {
-        targetId: 'tidalshell',
-        req: {},
-        hintZh: '一般育成路線',
-      },
-    ],
+  meramon: {
+    id: 'meramon', ver: 1, stage: 4, attr: 'Da',
+    nameZh: '火焰獸', nameEn: 'Meramon',
+    basePower: 50, maxDp: 30, hungerMin: 48, strengthMin: 48, bedHour: 23, minWeight: 18, healDoses: 2,
+    evolvesTo: ['mamemon'],
+  },
+  airdramon: {
+    id: 'airdramon', ver: 1, stage: 4, attr: 'Va',
+    nameZh: '飛龍獸', nameEn: 'Airdramon',
+    basePower: 60, maxDp: 30, hungerMin: 59, strengthMin: 59, bedHour: 23, minWeight: 20, healDoses: 1,
+    evolvesTo: ['metalgreymon_vi'],
+  },
+  seadramon: {
+    id: 'seadramon', ver: 1, stage: 4, attr: 'Da',
+    nameZh: '海龍獸', nameEn: 'Seadramon',
+    basePower: 50, maxDp: 30, hungerMin: 48, strengthMin: 48, bedHour: 22, minWeight: 20, healDoses: 2,
+    evolvesTo: ['mamemon'],
+  },
+  numemon: {
+    id: 'numemon', ver: 1, stage: 4, attr: 'Vi',
+    nameZh: '鼻涕獸', nameEn: 'Numemon',
+    basePower: 35, maxDp: 25, hungerMin: 38, strengthMin: 38, bedHour: 23, minWeight: 10, healDoses: 3,
+    evolvesTo: ['monzaemon'],
+  },
+  metalgreymon_vi: {
+    id: 'metalgreymon_vi', ver: 1, stage: 5, attr: 'Vi',
+    nameZh: '機械暴龍獸', nameEn: 'MetalGreymon',
+    basePower: 115, maxDp: 40, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 40, healDoses: 1,
+    evolvesTo: ['blitzgreymon'],
+  },
+  mamemon: {
+    id: 'mamemon', ver: 1, stage: 5, attr: 'Da',
+    nameZh: '豆豆獸', nameEn: 'Mamemon',
+    basePower: 105, maxDp: 40, hungerMin: 48, strengthMin: 48, bedHour: 21, minWeight: 5, healDoses: 2,
+    evolvesTo: ['banchomamemon'],
+  },
+  monzaemon: {
+    id: 'monzaemon', ver: 1, stage: 5, attr: 'Va',
+    nameZh: '熊仔獸', nameEn: 'Monzaemon',
+    basePower: 100, maxDp: 40, hungerMin: 59, strengthMin: 59, bedHour: 21, minWeight: 40, healDoses: 1,
+    evolvesTo: ['shinmonzaemon'],
+  },
+  blitzgreymon: {
+    id: 'blitzgreymon', ver: 1, stage: 6, attr: 'Vi',
+    nameZh: '電光暴龍獸', nameEn: 'BlitzGreymon',
+    basePower: 165, maxDp: 50, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 45, healDoses: 1,
+    jogressPartner: 'cresgarurumon', jogressResult: 'omegamon_alters',
+    evolvesTo: ['omegamon_alters'],
+  },
+  banchomamemon: {
+    id: 'banchomamemon', ver: 1, stage: 6, attr: 'Da',
+    nameZh: '番長豆豆獸', nameEn: 'BanchoMamemon',
+    basePower: 155, maxDp: 50, hungerMin: 48, strengthMin: 48, bedHour: 22, minWeight: 10, healDoses: 2,
+    evolvesTo: [],
+  },
+  shinmonzaemon: {
+    id: 'shinmonzaemon', ver: 1, stage: 6, attr: 'Va',
+    nameZh: '真熊仔獸', nameEn: 'ShinMonzaemon',
+    basePower: 160, maxDp: 50, hungerMin: 59, strengthMin: 59, bedHour: 21, minWeight: 45, healDoses: 1,
+    unlockBg: 'anniv_25',
+    evolvesTo: [],
   },
 
-  // === Stage 4: Champion (5) ===
-  blazereign: {
-    id: 'blazereign',
-    nameZh: '暴炎龍',
-    nameEn: 'Blazereign',
-    stage: 4,
-    attr: 'VACCINE',
-    hp: 190,
-    atk: 42,
-    def: 28,
-    spd: 24,
-    skillZh: '爆炎巨焰',
-    skillColor: 0xff5722,
-    accentColor: 0xff8a00,
-    sleepHour: 22,
-    wakeHour: 7,
-    evoMinutes: 720,
-    descZh: '身披焦紅角盔嘅王者暴龍，一記爆炎巨焰足以熔化裝甲。',
-    evolutions: [
-      {
-        targetId: 'metalrex',
-        req: { maxMistakes: 1, minWins: 4, minWinRate: 60 },
-        hintZh: '失誤 ≤ 1・勝場 ≥ 4・勝率 ≥ 60%',
-      },
-      {
-        targetId: 'skullwyrm',
-        req: {},
-        hintZh: '未達機械條件時黑暗進化',
-      },
-    ],
+  // ================== DMC VER.2 (18, sharing Omegamon Alter-S) ==================
+  punimon: {
+    id: 'punimon', ver: 2, stage: 1, attr: 'Fr',
+    nameZh: '布尼獸', nameEn: 'Punimon',
+    basePower: 0, maxDp: 0, hungerMin: 3, strengthMin: 3, bedHour: 24, minWeight: 5, healDoses: 1,
+    evolvesTo: ['tsunomon'],
   },
-  darktyran: {
-    id: 'darktyran',
-    nameZh: '暗牙龍',
-    nameEn: 'Darktyran',
-    stage: 4,
-    attr: 'VIRUS',
-    hp: 185,
-    atk: 45,
-    def: 24,
-    spd: 25,
-    skillZh: '暗黑獠牙',
-    skillColor: 0xc026d3,
-    accentColor: 0xe879f9,
-    sleepHour: 23,
-    wakeHour: 8,
-    evoMinutes: 720,
-    descZh: '被病毒數據侵蝕嘅狂暴恐龍，攻擊力極高但難以管教。',
-    evolutions: [
-      {
-        targetId: 'metalrex',
-        req: { maxMistakes: 1, minWins: 5, minTrain: 8 },
-        hintZh: '失誤 ≤ 1・勝場 ≥ 5・訓練 ≥ 8',
-      },
-      {
-        targetId: 'skullwyrm',
-        req: {},
-        hintZh: '一般病毒路線',
-      },
-    ],
+  tsunomon: {
+    id: 'tsunomon', ver: 2, stage: 2, attr: 'Fr',
+    nameZh: '獨角獸', nameEn: 'Tsunomon',
+    basePower: 0, maxDp: 0, hungerMin: 30, strengthMin: 30, bedHour: 20, minWeight: 10, healDoses: 1,
+    evolvesTo: ['gabumon', 'elecmon'],
   },
-  cryowolf: {
-    id: 'cryowolf',
-    nameZh: '蒼狼王',
-    nameEn: 'Cryowolf',
-    stage: 4,
-    attr: 'DATA',
-    hp: 175,
-    atk: 38,
-    def: 29,
-    spd: 33,
-    skillZh: '極光冰牙',
-    skillColor: 0x0ea5e9,
-    accentColor: 0x38bdf8,
-    sleepHour: 22,
-    wakeHour: 7,
-    evoMinutes: 720,
-    descZh: '疾風般穿梭雪山嘅蒼藍巨狼，速度快到對手無法反應。',
-    evolutions: [
-      {
-        targetId: 'werefrost',
-        req: { maxMistakes: 2, minWins: 3 },
-        hintZh: '失誤 ≤ 2・勝場 ≥ 3',
-      },
-      {
-        targetId: 'skullwyrm',
-        req: { minMistakes: 4 },
-        hintZh: '失誤 ≥ 4 時失控進化',
-      },
-      {
-        targetId: 'werefrost',
-        req: {},
-        hintZh: '一般資料路線',
-      },
-    ],
+  gabumon: {
+    id: 'gabumon', ver: 2, stage: 3, attr: 'Da',
+    nameZh: '加布獸', nameEn: 'Gabumon',
+    basePower: 25, maxDp: 20, hungerMin: 48, strengthMin: 48, bedHour: 20, minWeight: 20, healDoses: 1,
+    evolvesTo: ['kabuterimon', 'angemon', 'garurumon', 'yukidarumon', 'vegimon'],
   },
-  tidalshell: {
-    id: 'tidalshell',
-    nameZh: '海龍將',
-    nameEn: 'Tidalshell',
-    stage: 4,
-    attr: 'VACCINE',
-    hp: 210,
-    atk: 35,
-    def: 36,
-    spd: 22,
-    skillZh: '蒼海旋渦',
-    skillColor: 0x14b8a6,
-    accentColor: 0x2dd4bf,
-    sleepHour: 22,
-    wakeHour: 7,
-    evoMinutes: 720,
-    descZh: '守護深海遺址嘅長身海龍，甲殼堅硬得如合金一樣。',
-    evolutions: [
-      {
-        targetId: 'werefrost',
-        req: { maxMistakes: 1, minWins: 3 },
-        hintZh: '失誤 ≤ 1・勝場 ≥ 3',
-      },
-      {
-        targetId: 'metalrex',
-        req: { minWins: 5, minTrain: 6 },
-        hintZh: '勝場 ≥ 5・訓練 ≥ 6',
-      },
-      {
-        targetId: 'werefrost',
-        req: {},
-        hintZh: '一般疫苗路線',
-      },
-    ],
+  elecmon: {
+    id: 'elecmon', ver: 2, stage: 3, attr: 'Da',
+    nameZh: '艾力獸', nameEn: 'Elecmon',
+    basePower: 20, maxDp: 20, hungerMin: 48, strengthMin: 48, bedHour: 21, minWeight: 20, healDoses: 1,
+    evolvesTo: ['angemon', 'birdramon', 'yukidarumon', 'whamon', 'vegimon'],
   },
-  sludgemon: {
-    id: 'sludgemon',
-    nameZh: '鼻涕泥獸',
-    nameEn: 'Sludgemon',
-    stage: 4,
-    attr: 'VIRUS',
-    hp: 150,
-    atk: 26,
-    def: 22,
-    spd: 18,
-    skillZh: '惡臭炸彈',
-    skillColor: 0x84cc16,
-    accentColor: 0xa3e635,
-    sleepHour: 23,
-    wakeHour: 8,
-    evoMinutes: 720,
-    descZh: '疏於照顧誕生嘅黏泥怪，但只要不離不棄，仲有機會逆襲進化！',
-    evolutions: [
-      {
-        targetId: 'kinggoo',
-        req: { minWins: 3, minSteps: 1500 },
-        hintZh: '勝場 ≥ 3・累積步數 ≥ 1500（逆襲！）',
-      },
-      {
-        targetId: 'skullwyrm',
-        req: {},
-        hintZh: '一般變異路線',
-      },
-    ],
+  kabuterimon: {
+    id: 'kabuterimon', ver: 2, stage: 4, attr: 'Va',
+    nameZh: '比多獸', nameEn: 'Kabuterimon',
+    basePower: 65, maxDp: 30, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 30, healDoses: 1,
+    evolvesTo: ['skullgreymon'],
+  },
+  garurumon: {
+    id: 'garurumon', ver: 2, stage: 4, attr: 'Va',
+    nameZh: '加魯魯獸', nameEn: 'Garurumon',
+    basePower: 55, maxDp: 30, hungerMin: 48, strengthMin: 48, bedHour: 22, minWeight: 20, healDoses: 2,
+    evolvesTo: ['metalmamemon'],
+  },
+  angemon: {
+    id: 'angemon', ver: 2, stage: 4, attr: 'Va',
+    nameZh: '天使獸', nameEn: 'Angemon',
+    basePower: 60, maxDp: 30, hungerMin: 59, strengthMin: 59, bedHour: 21, minWeight: 20, healDoses: 1,
+    evolvesTo: ['skullgreymon'],
+  },
+  yukidarumon: {
+    id: 'yukidarumon', ver: 2, stage: 4, attr: 'Da',
+    nameZh: '雪人獸', nameEn: 'Yukidarumon',
+    basePower: 50, maxDp: 30, hungerMin: 48, strengthMin: 48, bedHour: 21, minWeight: 30, healDoses: 2,
+    evolvesTo: ['metalmamemon'],
+  },
+  birdramon: {
+    id: 'birdramon', ver: 2, stage: 4, attr: 'Va',
+    nameZh: '巴多拉獸', nameEn: 'Birdramon',
+    basePower: 60, maxDp: 30, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 30, healDoses: 1,
+    evolvesTo: ['skullgreymon'],
+  },
+  whamon: {
+    id: 'whamon', ver: 2, stage: 4, attr: 'Va',
+    nameZh: '巨鯨獸', nameEn: 'Whamon',
+    basePower: 50, maxDp: 30, hungerMin: 48, strengthMin: 48, bedHour: 22, minWeight: 40, healDoses: 2,
+    evolvesTo: ['metalmamemon'],
+  },
+  vegimon: {
+    id: 'vegimon', ver: 2, stage: 4, attr: 'Vi',
+    nameZh: '鼻屎獸', nameEn: 'Vegimon',
+    basePower: 35, maxDp: 25, hungerMin: 38, strengthMin: 38, bedHour: 23, minWeight: 10, healDoses: 3,
+    evolvesTo: ['vademon'],
+  },
+  skullgreymon: {
+    id: 'skullgreymon', ver: 2, stage: 5, attr: 'Vi',
+    nameZh: '喪屍暴龍獸', nameEn: 'SkullGreymon',
+    basePower: 115, maxDp: 40, hungerMin: 59, strengthMin: 59, bedHour: 23, minWeight: 30, healDoses: 1,
+    evolvesTo: ['skullmammon'],
+  },
+  metalmamemon: {
+    id: 'metalmamemon', ver: 2, stage: 5, attr: 'Da',
+    nameZh: '金屬豆豆獸', nameEn: 'MetalMamemon',
+    basePower: 105, maxDp: 40, hungerMin: 48, strengthMin: 48, bedHour: 21, minWeight: 5, healDoses: 2,
+    evolvesTo: ['cresgarurumon'],
+  },
+  vademon: {
+    id: 'vademon', ver: 2, stage: 5, attr: 'Vi',
+    nameZh: '宇宙腦魔獸', nameEn: 'Vademon',
+    basePower: 100, maxDp: 40, hungerMin: 59, strengthMin: 59, bedHour: 23, minWeight: 20, healDoses: 1,
+    evolvesTo: ['ebemon'],
+  },
+  skullmammon: {
+    id: 'skullmammon', ver: 2, stage: 6, attr: 'Va',
+    nameZh: '喪屍長毛象獸', nameEn: 'SkullMammon',
+    basePower: 165, maxDp: 50, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 45, healDoses: 1,
+    evolvesTo: [],
+  },
+  cresgarurumon: {
+    id: 'cresgarurumon', ver: 2, stage: 6, attr: 'Da',
+    nameZh: '偃月加魯魯獸', nameEn: 'CresGarurumon',
+    basePower: 165, maxDp: 50, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 35, healDoses: 1,
+    jogressPartner: 'blitzgreymon', jogressResult: 'omegamon_alters',
+    evolvesTo: ['omegamon_alters'],
+  },
+  ebemon: {
+    id: 'ebemon', ver: 2, stage: 6, attr: 'Vi',
+    nameZh: '外星獸', nameEn: 'Ebemon',
+    basePower: 155, maxDp: 50, hungerMin: 59, strengthMin: 59, bedHour: 23, minWeight: 25, healDoses: 1,
+    unlockBg: 'anniv_25',
+    evolvesTo: [],
   },
 
-  // === Stage 5: Ultimate (4) ===
-  metalrex: {
-    id: 'metalrex',
-    nameZh: '機械暴炎龍',
-    nameEn: 'Metalrex',
-    stage: 5,
-    attr: 'VACCINE',
-    hp: 295,
-    atk: 66,
-    def: 48,
-    spd: 34,
-    skillZh: '究極導彈砲',
-    skillColor: 0xf97316,
-    accentColor: 0xfbbf24,
-    sleepHour: 23,
-    wakeHour: 7,
-    evoMinutes: 1080,
-    descZh: '半身改造嘅數碼戰龍，胸甲發射雙重超熱導彈。',
-    evolutions: [
-      {
-        targetId: 'aegisknight',
-        req: { maxMistakes: 0, minWins: 8, minSteps: 3000 },
-        hintZh: '隱藏條件：0 失誤・本階勝場 ≥ 8・步數 ≥ 3000',
-      },
-      {
-        targetId: 'warblazemon',
-        req: {},
-        hintZh: '18 小時後進化為究極體',
-      },
-    ],
-  },
-  skullwyrm: {
-    id: 'skullwyrm',
-    nameZh: '骸骨炎龍',
-    nameEn: 'Skullwyrm',
-    stage: 5,
-    attr: 'VIRUS',
-    hp: 270,
-    atk: 72,
-    def: 40,
-    spd: 36,
-    skillZh: '零式骸骨砲',
-    skillColor: 0xa855f7,
-    accentColor: 0xd8b4fe,
-    sleepHour: 0,
-    wakeHour: 8,
-    evoMinutes: 1080,
-    descZh: '只剩下純粹戰鬥本能嘅白骨巨龍，脊背裝載禁忌黑炎砲。',
-    evolutions: [
-      {
-        targetId: 'warblazemon',
-        req: { minWins: 6, maxMistakes: 1 },
-        hintZh: '本階勝場 ≥ 6・失誤 ≤ 1 重拾光明',
-      },
-      {
-        targetId: 'metalfrost',
-        req: {},
-        hintZh: '一般究極路線',
-      },
-    ],
-  },
-  werefrost: {
-    id: 'werefrost',
-    nameZh: '銀月狼人',
-    nameEn: 'Werefrost',
-    stage: 5,
-    attr: 'DATA',
-    hp: 275,
-    atk: 62,
-    def: 44,
-    spd: 50,
-    skillZh: '凱撒冰狼拳',
-    skillColor: 0x38bdf8,
-    accentColor: 0x67e8f9,
-    sleepHour: 23,
-    wakeHour: 7,
-    evoMinutes: 1080,
-    descZh: '雙足化嘅銀甲格鬥狼王，跳躍力同腳踢速度稱霸數碼界。',
-    evolutions: [
-      {
-        targetId: 'aegisknight',
-        req: { maxMistakes: 0, minWins: 8, minSteps: 3000 },
-        hintZh: '隱藏條件：0 失誤・本階勝場 ≥ 8・步數 ≥ 3000',
-      },
-      {
-        targetId: 'metalfrost',
-        req: {},
-        hintZh: '18 小時後進化為究極體',
-      },
-    ],
-  },
-  kinggoo: {
-    id: 'kinggoo',
-    nameZh: '黃金泥王',
-    nameEn: 'Kinggoo',
-    stage: 5,
-    attr: 'VIRUS',
-    hp: 280,
-    atk: 58,
-    def: 52,
-    spd: 32,
-    skillZh: '黃金流星錘',
-    skillColor: 0xeab308,
-    accentColor: 0xfde047,
-    sleepHour: 23,
-    wakeHour: 8,
-    evoMinutes: 1080,
-    descZh: '克服重重逆境嘅奇蹟之王，頭戴純金皇冠，防禦驚人！',
-    evolutions: [
-      {
-        targetId: 'aegisknight',
-        req: { maxMistakes: 0, minWins: 6, minSteps: 2500 },
-        hintZh: '奇蹟條件：0 失誤・勝場 ≥ 6・步數 ≥ 2500',
-      },
-      {
-        targetId: 'warblazemon',
-        req: {},
-        hintZh: '進化為戰神暴炎皇',
-      },
-    ],
-  },
-
-  // === Stage 6: Mega (3) ===
-  warblazemon: {
-    id: 'warblazemon',
-    nameZh: '戰神暴炎皇',
-    nameEn: 'Warblazemon',
-    stage: 6,
-    attr: 'VACCINE',
-    hp: 420,
-    atk: 96,
-    def: 72,
-    spd: 58,
-    skillZh: '蓋亞超新星',
-    skillColor: 0xff9800,
-    accentColor: 0xfacc15,
-    sleepHour: 23,
-    wakeHour: 7,
-    evoMinutes: 999999,
-    descZh: '身披超金屬龍鎧嘅究極戰士，雙手凝聚太陽級能量球。',
-    evolutions: [],
-  },
-  metalfrost: {
-    id: 'metalfrost',
-    nameZh: '鋼鐵蒼狼皇',
-    nameEn: 'Metalfrost',
-    stage: 6,
-    attr: 'DATA',
-    hp: 405,
-    atk: 92,
-    def: 68,
-    spd: 72,
-    skillZh: '絕對零度光束',
-    skillColor: 0x06b6d4,
-    accentColor: 0x67e8f9,
-    sleepHour: 23,
-    wakeHour: 7,
-    evoMinutes: 999999,
-    descZh: '全身重裝武裝化嘅極速狼皇，冰霜加農砲可瞬間凍結戰場。',
-    evolutions: [],
-  },
-  aegisknight: {
-    id: 'aegisknight',
-    nameZh: '聖劍騎士皇',
-    nameEn: 'Aegisknight',
-    stage: 6,
-    attr: 'VACCINE',
-    hp: 460,
-    atk: 108,
-    def: 84,
-    spd: 68,
-    skillZh: '暴龍聖劍・終焉',
-    skillColor: 0xffffff,
-    accentColor: 0xfde047,
-    sleepHour: 0,
-    wakeHour: 6,
-    evoMinutes: 999999,
-    descZh: '零失誤與無數腳步奇蹟交匯嘅隱藏究極聖騎士！',
-    evolutions: [],
+  // ================== SHARED JOGRESS VI+ ==================
+  omegamon_alters: {
+    id: 'omegamon_alters', ver: 0, stage: 7, attr: 'Vi',
+    nameZh: '奧米加獸 Alter-S', nameEn: 'Omegamon Alter-S',
+    basePower: 210, maxDp: 60, hungerMin: 59, strengthMin: 59, bedHour: 22, minWeight: 50, healDoses: 1,
+    evolvesTo: [],
   },
 };
 
 export const SPECIES_ORDER = [
-  'egg_flame',
-  'egg_frost',
-  'embermon',
-  'puffmon',
-  'korodino',
-  'tsunocub',
-  'pyrorex',
-  'sparkcub',
-  'glacipup',
-  'aquafin',
-  'blazereign',
-  'darktyran',
-  'cryowolf',
-  'tidalshell',
-  'sludgemon',
-  'metalrex',
-  'skullwyrm',
-  'werefrost',
-  'kinggoo',
-  'warblazemon',
-  'metalfrost',
-  'aegisknight',
+  'egg_v1', 'egg_v2',
+  // Ver.1 (17 + Alter-S = 18)
+  'botamon', 'koromon',
+  'agumon', 'betamon',
+  'greymon', 'tyranomon', 'devimon', 'meramon', 'airdramon', 'seadramon', 'numemon',
+  'metalgreymon_vi', 'mamemon', 'monzaemon',
+  'blitzgreymon', 'banchomamemon', 'shinmonzaemon',
+  // Ver.2 (17 + Alter-S = 18)
+  'punimon', 'tsunomon',
+  'gabumon', 'elecmon',
+  'kabuterimon', 'garurumon', 'angemon', 'yukidarumon', 'birdramon', 'whamon', 'vegimon',
+  'skullgreymon', 'metalmamemon', 'vademon',
+  'skullmammon', 'cresgarurumon', 'ebemon',
+  // Shared Ultra
+  'omegamon_alters',
 ];
 
+export const DEX_SPECIES = SPECIES_ORDER.filter((id) => id !== 'egg_v1' && id !== 'egg_v2');
+
 export function getSpecies(id) {
-  return SPECIES[id] || SPECIES.egg_flame;
+  return SPECIES[id] || SPECIES.botamon;
+}
+
+// Evaluate natural DMC Ver.1 / Ver.2 evolution target
+export function pickNaturalEvolution(pet, rng = Math.random) {
+  const sp = getSpecies(pet.speciesId);
+  const M = pet.careMistakes || 0;
+  const T = pet.trainCount || 0;
+  const O = pet.overfeedCount || 0;
+  const Z = pet.sleepDisturbances || 0;
+
+  if (pet.speciesId === 'egg_v1') return { nextId: 'botamon', died: false };
+  if (pet.speciesId === 'egg_v2') return { nextId: 'punimon', died: false };
+  if (pet.speciesId === 'botamon') return { nextId: 'koromon', died: false };
+  if (pet.speciesId === 'punimon') return { nextId: 'tsunomon', died: false };
+
+  // Stage II -> III
+  if (pet.speciesId === 'koromon') {
+    return { nextId: M <= 3 ? 'agumon' : 'betamon', died: false };
+  }
+  if (pet.speciesId === 'tsunomon') {
+    return { nextId: M <= 3 ? 'gabumon' : 'elecmon', died: false };
+  }
+
+  // Stage III -> IV (Exact DMC Ver.1)
+  if (pet.speciesId === 'agumon') {
+    if (M <= 3 && T >= 32) return { nextId: 'greymon', died: false };
+    if (M <= 3 && T <= 31) return { nextId: 'devimon', died: false };
+    if (M >= 4 && T >= 16 && O >= 3 && Z <= 6) return { nextId: 'meramon', died: false };
+    if (M >= 4 && T >= 5 && T <= 15 && O >= 3 && Z <= 4) return { nextId: 'tyranomon', died: false };
+    return { nextId: 'numemon', died: false };
+  }
+  if (pet.speciesId === 'betamon') {
+    if (M <= 3 && T >= 48) return { nextId: 'devimon', died: false };
+    if (M <= 3 && T <= 47) return { nextId: 'meramon', died: false };
+    if (M >= 4 && T >= 8 && T <= 31 && O <= 3 && Z >= 9) return { nextId: 'airdramon', died: false };
+    if (M >= 4 && T >= 8 && T <= 31 && O >= 4 && Z <= 8) return { nextId: 'seadramon', died: false };
+    return { nextId: 'numemon', died: false };
+  }
+
+  // Stage III -> IV (Exact DMC Ver.2)
+  if (pet.speciesId === 'gabumon') {
+    if (M <= 3 && T >= 48) return { nextId: 'kabuterimon', died: false };
+    if (M <= 3 && T <= 47) return { nextId: 'angemon', died: false };
+    if (M >= 4 && T >= 32 && O >= 3 && Z <= 6) return { nextId: 'yukidarumon', died: false };
+    if (M >= 4 && T >= 5 && T <= 31 && O >= 3 && Z <= 4) return { nextId: 'garurumon', died: false };
+    return { nextId: 'vegimon', died: false };
+  }
+  if (pet.speciesId === 'elecmon') {
+    if (M <= 3 && T >= 48) return { nextId: 'angemon', died: false };
+    if (M <= 3 && T <= 47) return { nextId: 'birdramon', died: false };
+    if (M >= 4 && T >= 16 && O >= 6 && Z <= 4) return { nextId: 'whamon', died: false };
+    if (M >= 4 && T >= 8 && T <= 15 && O <= 5 && Z >= 5) return { nextId: 'yukidarumon', died: false };
+    return { nextId: 'vegimon', died: false };
+  }
+
+  // Stage IV -> V and Stage V -> VI (Battle count >= 15 + Win Ratio tiers)
+  if (sp.stage === 4 || sp.stage === 5) {
+    const battles = pet.stageBattles || 0;
+    const totalB = pet.totalBattles || 0;
+    const totalW = pet.totalWins || 0;
+    const winRatio = totalB > 0 ? (totalW * 100) / totalB : 0;
+
+    // Stage V -> VI requires M <= 1
+    const careOk = sp.stage === 4 ? M <= 4 : M <= 1;
+    let evoChance = 0;
+    if (careOk && battles >= 15) {
+      if (winRatio >= 80) evoChance = 1.0;
+      else if (winRatio >= 60) evoChance = 0.5;
+      else if (winRatio >= 40) evoChance = 0.25;
+    }
+
+    if (evoChance > 0 && sp.evolvesTo && sp.evolvesTo.length > 0 && rng() < evoChance) {
+      return { nextId: sp.evolvesTo[0], died: false };
+    }
+
+    // DMC manual rule: 5+ Care Mistakes at Stage IV/V evolution deadline -> death
+    if (M >= 5) {
+      return { nextId: null, died: true, reason: '照顧失誤過多 (5+)' };
+    }
+    return { nextId: null, died: false };
+  }
+
+  return { nextId: null, died: false };
 }

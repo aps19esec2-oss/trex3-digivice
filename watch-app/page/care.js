@@ -7,17 +7,37 @@ import {
   setStatusBarVisible,
 } from '@zos/ui'
 import { onKey, offKey, KEY_UP, KEY_DOWN, KEY_SELECT, KEY_EVENT_CLICK } from '@zos/interaction'
-import { back, push } from '@zos/router'
-import { getAppState, saveState, setAppState, vibe } from '../utils/bridge'
-import { feedMeat, feedProtein, rebirth, formatAgeText } from '../utils/engine'
+import { back } from '@zos/router'
+import { getAppState, saveState, vibe } from '../utils/bridge'
+import {
+  feedMeat,
+  feedProtein,
+  toggleLights,
+  toggleColdMode,
+  backupAndSwap,
+  rebirth,
+  getEffortHearts,
+  getWinRatio,
+  getEffectivePower,
+  canJogress,
+} from '../utils/engine'
 import { getSpecies, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
+
+function heartsStr(val, max = 4) {
+  let out = ''
+  for (let i = 0; i < max; i += 1) {
+    out += i < val ? '♥' : '♡'
+  }
+  return out
+}
 
 Page({
   state: {
     mode: 'status',
+    statusPage: 0,
     cursor: 0,
     widgets: {},
-    toast: '',
+    keyHandler: null,
   },
 
   onInit(params) {
@@ -33,6 +53,8 @@ Page({
 
     if (this.state.mode === 'feed') {
       this.buildFeed()
+    } else if (this.state.mode === 'lights') {
+      this.buildLights()
     } else if (this.state.mode === 'rebirth') {
       this.buildRebirth()
     } else {
@@ -40,207 +62,446 @@ Page({
     }
   },
 
-  buildFeed() {
+  // ===== MODE 1: STATUS (4 PAGES) =====
+  buildStatus() {
+    this.state.widgets.title = createWidget(widget.TEXT, {
+      x: 80,
+      y: 44,
+      w: 320,
+      h: 34,
+      color: 0x38bdf8,
+      text_size: 24,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text: '狀態 (1/4)',
+    })
+
+    this.state.widgets.sprite = createWidget(widget.IMG, {
+      x: 196,
+      y: 84,
+      w: 88,
+      h: 88,
+      src: 'sprites/greymon_0.png',
+    })
+
+    this.state.widgets.body = createWidget(widget.TEXT, {
+      x: 56,
+      y: 178,
+      w: 368,
+      h: 190,
+      color: 0xf1f5f9,
+      text_size: 21,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.WRAP,
+      text: '',
+    })
+
+    createWidget(widget.BUTTON, {
+      x: 88,
+      y: 378,
+      w: 146,
+      h: 52,
+      radius: 16,
+      normal_color: 0x0284c7,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 21,
+      text: '下一頁',
+      click_func: () => {
+        this.state.statusPage = (this.state.statusPage + 1) % 4
+        vibe('light')
+        this.refreshStatus()
+      },
+    })
+
+    createWidget(widget.BUTTON, {
+      x: 246,
+      y: 378,
+      w: 146,
+      h: 52,
+      radius: 16,
+      normal_color: 0x334155,
+      press_color: 0x475569,
+      color: 0xffffff,
+      text_size: 21,
+      text: '返回',
+      click_func: () => back(),
+    })
+
+    this.state.keyHandler = (key, keyEvent) => {
+      if (keyEvent !== KEY_EVENT_CLICK) return false
+      if (key === KEY_DOWN || key === KEY_SELECT) {
+        this.state.statusPage = (this.state.statusPage + 1) % 4
+        vibe('light')
+        this.refreshStatus()
+        return true
+      }
+      if (key === KEY_UP) {
+        this.state.statusPage = (this.state.statusPage + 3) % 4
+        vibe('light')
+        this.refreshStatus()
+        return true
+      }
+      return false
+    }
+    try {
+      onKey({ callback: this.state.keyHandler })
+    } catch (_e) {}
+
+    this.refreshStatus()
+  },
+
+  refreshStatus() {
     const st = getAppState()
+    const pet = st.active
+    const sp = getSpecies(pet.speciesId)
+    const p = this.state.statusPage
+
+    this.state.widgets.title.setProperty(
+      prop.TEXT,
+      `Ver.${pet.version} ${sp.nameZh} (${p + 1}/4)`
+    )
+    this.state.widgets.sprite.setProperty(prop.MORE, {
+      x: 196,
+      y: 84,
+      w: 88,
+      h: 88,
+      src: `sprites/${pet.speciesId}_0.png`,
+    })
+
+    if (p === 0) {
+      const remHrs = Math.max(0, (pet.evoDurationMs - pet.evoProgressMs) / 3600000)
+      const evoTxt = pet.evoDurationMs > 0 ? `進化餘 ${remHrs.toFixed(1)}h` : '最終形態'
+      this.state.widgets.body.setProperty(
+        prop.TEXT,
+        `${STAGE_NAMES[sp.stage]} · ${ATTR_NAMES[sp.attr] || '無'}\n` +
+        `年齡 ${pet.ageDays}歲 · 體重 ${pet.weight}G\n` +
+        `戰鬥力 ${getEffectivePower(pet)} · DP ${pet.dp}/${sp.maxDp}\n` +
+        `${evoTxt}${pet.traitedEgg ? ' · ✨特徵蛋' : ''}`
+      )
+    } else if (p === 1) {
+      const eff = getEffortHearts(pet)
+      this.state.widgets.body.setProperty(
+        prop.TEXT,
+        `飽足 ${heartsStr(pet.hunger)} (${pet.hunger}/4)\n` +
+        `筋力 ${heartsStr(pet.strength)} (${pet.strength}/4)\n` +
+        `努力 ${heartsStr(eff)} (訓練 ${pet.trainCount}次)\n` +
+        `過食 ${pet.overfeeds} · 蛋白過量 ${pet.proteinOverdose}/7`
+      )
+    } else if (p === 2) {
+      const wr = getWinRatio(pet)
+      this.state.widgets.body.setProperty(
+        prop.TEXT,
+        `本階對戰 ${pet.stageBattles}場 (${pet.stageWins}勝)\n` +
+        `本階勝率 ${wr}% · 總勝 ${pet.totalWins}場\n` +
+        `失誤 M:${pet.careMistakes} · 睡擾 Z:${pet.sleepDisturbances}\n` +
+        `睡眠 ${sp.sleepHour}:00 - ${sp.wakeHour}:00`
+      )
+    } else {
+      const bk = st.backup
+      const bkTxt = bk
+        ? `備份槽: V${bk.version} ${getSpecies(bk.speciesId).nameZh} (${STAGE_NAMES[bk.stage]})`
+        : '備份槽: 空置（可往燈凍備存入）'
+      const jogTxt = canJogress(st)
+        ? '★ 已達成 Alter-S 單機合體條件！'
+        : '合體條件: 電光暴龍獸 × 偃月加魯魯獸'
+      this.state.widgets.body.setProperty(
+        prop.TEXT,
+        `${bkTxt}\n` +
+        `冷凍: ${pet.isFrozen ? '❄️ 冷凍中' : '正常運作'}\n` +
+        `速度: ${st.settings.speedMultiplier || 1}x · 步數回DP: ${st.settings.stepDpEnabled ? '開' : '關'}\n` +
+        `${jogTxt}`
+      )
+    }
+  },
+
+  // ===== MODE 2: FEED (MEAT & PROTEIN) =====
+  buildFeed() {
     createWidget(widget.TEXT, {
-      x: 100,
-      y: 48,
-      w: 280,
-      h: 36,
+      x: 90,
+      y: 44,
+      w: 300,
+      h: 34,
       color: 0xfde047,
-      text_size: 28,
+      text_size: 26,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text: '餵食選擇',
     })
 
-    this.state.widgets.info = createWidget(widget.TEXT, {
-      x: 80,
-      y: 92,
-      w: 320,
-      h: 30,
-      color: 0x94a3b8,
-      text_size: 20,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text: `飽食 ${st.hunger}/4  活力 ${st.strength}/4  體重 ${st.weight}G`,
-    })
-
-    createWidget(widget.IMG, { x: 106, y: 158, w: 48, h: 48, src: 'icons/meat.png' })
-    this.state.widgets.btnMeat = createWidget(widget.BUTTON, {
-      x: 164,
-      y: 148,
-      w: 220,
-      h: 66,
-      radius: 16,
-      normal_color: 0xb45309,
-      press_color: 0xd97706,
-      color: 0xffffff,
-      text_size: 22,
-      text: '烤肉 (飽食+1)',
-      click_func: () => this.doFeed(0),
-    })
-
-    createWidget(widget.IMG, { x: 106, y: 248, w: 48, h: 48, src: 'icons/protein.png' })
-    this.state.widgets.btnProt = createWidget(widget.BUTTON, {
-      x: 164,
-      y: 238,
-      w: 220,
-      h: 66,
-      radius: 16,
-      normal_color: 0x1d4ed8,
-      press_color: 0x2563eb,
-      color: 0xffffff,
-      text_size: 22,
-      text: '維他命 (活力+1)',
-      click_func: () => this.doFeed(1),
-    })
-
-    this.state.widgets.msg = createWidget(widget.TEXT, {
-      x: 70,
-      y: 324,
-      w: 340,
-      h: 34,
-      color: 0x4ade80,
-      text_size: 20,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text: 'UP/DOWN 選擇・SELECT 確認',
-    })
-
-    createWidget(widget.BUTTON, {
-      x: 165,
-      y: 378,
-      w: 150,
-      h: 48,
-      radius: 14,
-      normal_color: 0x334155,
-      press_color: 0x475569,
-      color: 0xffffff,
-      text_size: 20,
-      text: '返回',
-      click_func: () => back(),
-    })
-
-    onKey({
-      callback: (key, keyEvent) => {
-        if (keyEvent !== KEY_EVENT_CLICK) return false
-        if (key === KEY_UP || key === KEY_DOWN) {
-          this.state.cursor = this.state.cursor === 0 ? 1 : 0
-          vibe('light')
-          this.state.widgets.msg.setProperty(
-            prop.TEXT,
-            this.state.cursor === 0 ? '選中：烤肉' : '選中：維他命'
-          )
-          return true
-        }
-        if (key === KEY_SELECT) {
-          this.doFeed(this.state.cursor)
-          return true
-        }
-        return false
-      },
-    })
-  },
-
-  doFeed(idx) {
-    const st = getAppState()
-    const res = idx === 0 ? feedMeat(st) : feedProtein(st)
-    saveState(st)
-    vibe(res.ok ? 'strong' : 'light')
-    this.state.widgets.info.setProperty(
-      prop.TEXT,
-      `飽食 ${st.hunger}/4  活力 ${st.strength}/4  體重 ${st.weight}G`
-    )
-    this.state.widgets.msg.setProperty(prop.TEXT, res.msgZh)
-  },
-
-  buildStatus() {
-    const st = getAppState()
-    const sp = getSpecies(st.speciesId)
-    const rate = st.totalBattles > 0 ? Math.round((st.totalWins / st.totalBattles) * 100) : 0
-    const nextHint =
-      sp.evolutions && sp.evolutions.length > 0 ? sp.evolutions[0].hintZh : '已達最高究極體！'
-
-    createWidget(widget.IMG, {
-      x: 192,
-      y: 34,
-      w: 96,
-      h: 96,
-      src: `sprites/${sp.id}_0.png`,
-    })
-    createWidget(widget.TEXT, {
-      x: 70,
-      y: 132,
-      w: 340,
-      h: 34,
-      color: 0xf8fafc,
-      text_size: 26,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text: `${sp.nameZh} (${ATTR_NAMES[sp.attr]})`,
-    })
-    const lines = [
-      `階段：${STAGE_NAMES[sp.stage]}   年齡：${formatAgeText(st.ageMinutes)}`,
-      `飽食：${st.hunger}/4   活力：${st.strength}/4   體重：${st.weight}G`,
-      `DP：${st.dp}/${st.maxDp}   努力：${st.effort}   失誤：${st.stageMistakes}`,
-      `戰績：${st.totalWins}勝 / ${st.totalBattles}戰 (${rate}%)`,
-      `總步數：${st.totalSteps} 步`,
-      `進化提示：${nextHint}`,
-    ]
-    createWidget(widget.TEXT, {
+    this.state.widgets.feedInfo = createWidget(widget.TEXT, {
       x: 56,
-      y: 170,
+      y: 86,
       w: 368,
-      h: 194,
+      h: 72,
       color: 0xe2e8f0,
+      text_size: 20,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.WRAP,
+      text: '',
+    })
+
+    this.state.widgets.meatBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 168,
+      w: 324,
+      h: 64,
+      radius: 18,
+      normal_color: 0xd97706,
+      press_color: 0xf59e0b,
+      color: 0xffffff,
+      text_size: 22,
+      text: '🍖 肉塊 (+飽足/+1G/可過食)',
+      click_func: () => this.doFeed('meat'),
+    })
+
+    this.state.widgets.protBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 244,
+      w: 324,
+      h: 64,
+      radius: 18,
+      normal_color: 0x0284c7,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 22,
+      text: '💊 蛋白質 (+筋力/+2DP/+2G)',
+      click_func: () => this.doFeed('protein'),
+    })
+
+    this.state.widgets.feedToast = createWidget(widget.TEXT, {
+      x: 60,
+      y: 318,
+      w: 360,
+      h: 44,
+      color: 0x4ade80,
       text_size: 19,
       align_h: align.CENTER_H,
-      align_v: align.TOP,
+      align_v: align.CENTER_V,
       text_style: text_style.WRAP,
-      text: lines.join('\n'),
+      text: 'UP=肉塊 · DOWN=蛋白質',
     })
 
     createWidget(widget.BUTTON, {
-      x: 92,
+      x: 150,
       y: 374,
-      w: 140,
+      w: 180,
       h: 50,
-      radius: 14,
-      normal_color: 0x991b1b,
-      press_color: 0xdc2626,
-      color: 0xffffff,
-      text_size: 19,
-      text: '重生換蛋',
-      click_func: () => push({ url: 'page/care', params: JSON.stringify({ mode: 'rebirth' }) }),
-    })
-
-    createWidget(widget.BUTTON, {
-      x: 248,
-      y: 374,
-      w: 140,
-      h: 50,
-      radius: 14,
+      radius: 16,
       normal_color: 0x334155,
       press_color: 0x475569,
       color: 0xffffff,
-      text_size: 19,
+      text_size: 21,
       text: '返回',
       click_func: () => back(),
     })
 
-    onKey({
-      callback: (key, keyEvent) => {
-        if (keyEvent === KEY_EVENT_CLICK && key === KEY_SELECT) {
-          back()
-          return true
-        }
-        return false
-      },
-    })
+    this.state.keyHandler = (key, keyEvent) => {
+      if (keyEvent !== KEY_EVENT_CLICK) return false
+      if (key === KEY_UP) {
+        this.doFeed('meat')
+        return true
+      }
+      if (key === KEY_DOWN || key === KEY_SELECT) {
+        this.doFeed('protein')
+        return true
+      }
+      return false
+    }
+    try {
+      onKey({ callback: this.state.keyHandler })
+    } catch (_e) {}
+
+    this.refreshFeed()
   },
 
+  doFeed(kind) {
+    const st = getAppState()
+    const res = kind === 'meat' ? feedMeat(st, Date.now()) : feedProtein(st, Date.now())
+    saveState(st)
+    vibe(res.ok ? 'light' : 'strong')
+    this.state.widgets.feedToast.setProperty(prop.TEXT, res.msg)
+    this.refreshFeed()
+  },
+
+  refreshFeed() {
+    const st = getAppState()
+    const pet = st.active
+    const sp = getSpecies(pet.speciesId)
+    this.state.widgets.feedInfo.setProperty(
+      prop.TEXT,
+      `飽 ${heartsStr(pet.hunger)} · 筋 ${heartsStr(pet.strength)}\n` +
+      `DP ${pet.dp}/${sp.maxDp} · 體重 ${pet.weight}G · 過食 ${pet.overfeeds} · 過量 ${pet.proteinOverdose}/7`
+    )
+  },
+
+  // ===== MODE 3: LIGHTS + COLD MODE + BACKUP/SWAP =====
+  buildLights() {
+    createWidget(widget.TEXT, {
+      x: 80,
+      y: 42,
+      w: 320,
+      h: 34,
+      color: 0x38bdf8,
+      text_size: 25,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text: '燈光 · 冰箱 · 備份',
+    })
+
+    this.state.widgets.lightBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 92,
+      w: 324,
+      h: 58,
+      radius: 16,
+      normal_color: 0xca8a04,
+      press_color: 0xeab308,
+      color: 0xffffff,
+      text_size: 21,
+      text: '💡 切換開關燈',
+      click_func: () => {
+        const st = getAppState()
+        const res = toggleLights(st, Date.now())
+        saveState(st)
+        vibe('light')
+        this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+        this.refreshLights()
+      },
+    })
+
+    this.state.widgets.coldBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 160,
+      w: 324,
+      h: 58,
+      radius: 16,
+      normal_color: 0x0284c7,
+      press_color: 0x38bdf8,
+      color: 0xffffff,
+      text_size: 21,
+      text: '❄️ 冰箱冷凍 / 解凍',
+      click_func: () => {
+        const st = getAppState()
+        const res = toggleColdMode(st, Date.now())
+        saveState(st)
+        vibe('notify')
+        this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+        this.refreshLights()
+      },
+    })
+
+    this.state.widgets.bkBtn1 = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 228,
+      w: 156,
+      h: 58,
+      radius: 16,
+      normal_color: 0x7c3aed,
+      press_color: 0xa78bfa,
+      color: 0xffffff,
+      text_size: 18,
+      text: '備份+V1蛋',
+      click_func: () => this.doBackup(1),
+    })
+
+    this.state.widgets.bkBtn2 = createWidget(widget.BUTTON, {
+      x: 246,
+      y: 228,
+      w: 156,
+      h: 58,
+      radius: 16,
+      normal_color: 0x0f766e,
+      press_color: 0x14b8a6,
+      color: 0xffffff,
+      text_size: 18,
+      text: '備份+V2蛋',
+      click_func: () => this.doBackup(2),
+    })
+
+    this.state.widgets.bkInfo = createWidget(widget.TEXT, {
+      x: 56,
+      y: 294,
+      w: 368,
+      h: 36,
+      color: 0xfde047,
+      text_size: 18,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.ELLIPSIS,
+      text: '',
+    })
+
+    this.state.widgets.lightMsg = createWidget(widget.TEXT, {
+      x: 56,
+      y: 332,
+      w: 368,
+      h: 38,
+      color: 0x4ade80,
+      text_size: 18,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.WRAP,
+      text: '備份可單機雙版本輪流育成',
+    })
+
+    createWidget(widget.BUTTON, {
+      x: 150,
+      y: 378,
+      w: 180,
+      h: 48,
+      radius: 16,
+      normal_color: 0x334155,
+      press_color: 0x475569,
+      color: 0xffffff,
+      text_size: 20,
+      text: '返回',
+      click_func: () => back(),
+    })
+
+    this.refreshLights()
+  },
+
+  doBackup(newEggVer) {
+    const st = getAppState()
+    const res = backupAndSwap(st, newEggVer, Date.now())
+    saveState(st)
+    vibe(res.ok ? 'notify' : 'strong')
+    this.state.widgets.lightMsg.setProperty(prop.TEXT, res.msg)
+    this.refreshLights()
+  },
+
+  refreshLights() {
+    const st = getAppState()
+    const pet = st.active
+    this.state.widgets.lightBtn.setProperty(
+      prop.TEXT,
+      pet.lightsOff ? '☀️ 開燈 (目前關燈)' : '🌙 關燈睡覺 (目前開燈)'
+    )
+    this.state.widgets.coldBtn.setProperty(
+      prop.TEXT,
+      pet.isFrozen ? '☀️ 解除冰箱冷凍' : '❄️ 放入冰箱冷凍'
+    )
+    if (st.backup) {
+      const bSp = getSpecies(st.backup.speciesId)
+      this.state.widgets.bkInfo.setProperty(
+        prop.TEXT,
+        `備份: V${st.backup.version} ${bSp.nameZh} (${STAGE_NAMES[st.backup.stage]})`
+      )
+      this.state.widgets.bkBtn1.setProperty(prop.TEXT, '🔄 換出備份')
+      this.state.widgets.bkBtn2.setProperty(prop.TEXT, '🔄 換出備份')
+    } else {
+      this.state.widgets.bkInfo.setProperty(prop.TEXT, '備份槽目前空置（存入後開新蛋）')
+      this.state.widgets.bkBtn1.setProperty(prop.TEXT, '備份+V1蛋')
+      this.state.widgets.bkBtn2.setProperty(prop.TEXT, '備份+V2蛋')
+    }
+  },
+
+  // ===== MODE 4: REBIRTH (CHOOSE V1 / V2 EGG) =====
   buildRebirth() {
+    const st = getAppState()
     createWidget(widget.TEXT, {
       x: 80,
       y: 52,
@@ -249,85 +510,76 @@ Page({
       color: 0xfde047,
       text_size: 26,
       align_h: align.CENTER_H,
-      text: '選擇新數碼蛋',
-    })
-    createWidget(widget.TEXT, {
-      x: 70,
-      y: 92,
-      w: 340,
-      h: 28,
-      color: 0x94a3b8,
-      text_size: 18,
-      align_h: align.CENTER_H,
-      text: '將保留圖鑑與區域解鎖進度',
+      align_v: align.CENTER_V,
+      text: '孵化新數碼蛋',
     })
 
-    createWidget(widget.IMG, { x: 86, y: 150, w: 128, h: 128, src: 'sprites/egg_flame_0.png' })
+    createWidget(widget.TEXT, {
+      x: 56,
+      y: 96,
+      w: 368,
+      h: 58,
+      color: st.active.traitedEggDrop ? 0xf59e0b : 0x94a3b8,
+      text_size: 19,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.WRAP,
+      text: st.active.traitedEggDrop
+        ? '✨ 獲得特徵蛋！新蛋附帶永久戰鬥力加成\n圖鑑、關卡進度與背景全部保留'
+        : '請選擇要孵化的版本數碼蛋\n圖鑑、關卡進度與背景全部保留',
+    })
+
     createWidget(widget.BUTTON, {
       x: 78,
-      y: 284,
-      w: 144,
-      h: 52,
-      radius: 14,
-      normal_color: 0xc2410c,
-      press_color: 0xea580c,
+      y: 174,
+      w: 324,
+      h: 72,
+      radius: 18,
+      normal_color: 0xb91c1c,
+      press_color: 0xef4444,
       color: 0xffffff,
-      text_size: 20,
-      text: '烈焰蛋',
-      click_func: () => this.doRebirth('egg_flame'),
-    })
-
-    createWidget(widget.IMG, { x: 266, y: 150, w: 128, h: 128, src: 'sprites/egg_frost_0.png' })
-    createWidget(widget.BUTTON, {
-      x: 258,
-      y: 284,
-      w: 144,
-      h: 52,
-      radius: 14,
-      normal_color: 0x0284c7,
-      press_color: 0x0ea5e9,
-      color: 0xffffff,
-      text_size: 20,
-      text: '冰晶蛋',
-      click_func: () => this.doRebirth('egg_frost'),
+      text_size: 22,
+      text: '🥚 Ver.1 蛋 (亞古獸 / 電光暴龍)',
+      click_func: () => {
+        rebirth(st, 1, Date.now())
+        saveState(st)
+        vibe('notify')
+        back()
+      },
     })
 
     createWidget(widget.BUTTON, {
-      x: 165,
-      y: 374,
-      w: 150,
-      h: 48,
-      radius: 14,
+      x: 78,
+      y: 262,
+      w: 324,
+      h: 72,
+      radius: 18,
+      normal_color: 0x1d4ed8,
+      press_color: 0x3b82f6,
+      color: 0xffffff,
+      text_size: 22,
+      text: '🥚 Ver.2 蛋 (加布獸 / 偃月加魯魯)',
+      click_func: () => {
+        rebirth(st, 2, Date.now())
+        saveState(st)
+        vibe('notify')
+        back()
+      },
+    })
+
+    createWidget(widget.BUTTON, {
+      x: 150,
+      y: 362,
+      w: 180,
+      h: 50,
+      radius: 16,
       normal_color: 0x334155,
       press_color: 0x475569,
       color: 0xffffff,
-      text_size: 20,
-      text: '取消',
+      text_size: 21,
+      text: '返回',
       click_func: () => back(),
     })
-
-    onKey({
-      callback: (key, keyEvent) => {
-        if (keyEvent !== KEY_EVENT_CLICK) return false
-        if (key === KEY_UP) {
-          this.doRebirth('egg_flame')
-          return true
-        }
-        if (key === KEY_DOWN) {
-          this.doRebirth('egg_frost')
-          return true
-        }
-        return false
-      },
-    })
-  },
-
-  doRebirth(eggId) {
-    const st = getAppState()
-    const res = rebirth(st, eggId, Date.now())
-    setAppState(res.state)
-    vibe('notify')
-    back()
   },
 
   onDestroy() {
