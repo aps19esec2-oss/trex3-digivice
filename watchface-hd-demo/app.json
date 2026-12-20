@@ -1,0 +1,56 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 2039809,
+    "appName": "T-Rex HD Agumon",
+    "appType": "watchface",
+    "version": {
+      "code": 1,
+      "name": "1.0.0"
+    },
+    "icon": "icon.png",
+    "vender": "TRexDigivice",
+    "description": "Standalone HD Pixel Art Agumon & Greymon Preview Watchface for Amazfit T-Rex 3"
+  },
+  "permissions": [
+    "data:os.device.info",
+    "data:user.hd.step",
+    "data:user.hd.heart_rate"
+  ],
+  "runtime": {
+    "apiVersion": {
+      "compatible": "3.0.0",
+      "target": "3.6.0",
+      "minVersion": "3.0.0"
+    }
+  },
+  "debug": false,
+  "targets": {
+    "trex3": {
+      "module": {
+        "watchface": {
+          "path": "watchface/index",
+          "main": 1,
+          "editable": 0,
+          "lockscreen": 1
+        }
+      },
+      "platforms": [
+        { "name": "Amazfit T-Rex 3 CN", "deviceSource": 8716544 },
+        { "name": "Amazfit T-Rex 3", "deviceSource": 8716545 },
+        { "name": "Amazfit T-Rex 3 W", "deviceSource": 8716547 },
+        { "name": "Amazfit T-Rex 3 Pro 48 CN", "deviceSource": 10551552 },
+        { "name": "Amazfit T-Rex 3 Pro 48", "deviceSource": 10551553 },
+        { "name": "Amazfit T-Rex 3 Pro 48 W", "deviceSource": 10551555 }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": {
+    "zh-HK": { "appName": "亞古獸 HD 測試錶面" },
+    "zh-TW": { "appName": "亞古獸 HD 測試錶面" },
+    "zh-CN": { "appName": "亚古兽 HD 测试表盘" },
+    "en-US": { "appName": "T-Rex HD Agumon" }
+  },
+  "defaultLanguage": "zh-TW"
+}

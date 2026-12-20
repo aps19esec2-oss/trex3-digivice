@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amazfit T-Rex 3 亞古獸 HD 高清像素測試錶面 (ID 2039809)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-lg mx-auto px-4 py-6 space-y-5">
+    <div class="pb-3 border-b border-[var(--border)]">
+      <h1 class="text-xl font-bold tracking-tight">🦖 亞古獸 HD 像素風測試錶面</h1>
+      <p class="text-xs text-[var(--muted-foreground)] mt-1">
+        獨立測試錶面（ID <code class="font-mono">2039809</code>），<strong>不會覆蓋</strong>你現有嘅主暴龍機 App（2039801）或主互動錶面（2039802），亦唔會影響任何存檔。
+      </p>
+    </div>
+
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
+      <span class="text-xs font-mono px-2.5 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">v1.0.0 • ID 2039809 • 144.4 KB • Preview Mode</span>
+      <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
+        <img id="qrImg" alt="亞古獸 HD 測試錶面 QR Code" class="w-64 h-64 block" style="image-rendering:pixelated;" />
+      </div>
+      <p class="text-xs text-[var(--muted-foreground)] text-center">
+        192×192 px 精緻高清像素風・左右轉向行路・呼吸彈跳動畫・<strong>輕觸怪獸切換亞古獸 / 暴龍獸</strong>・頂部步數/心率・AOD 低耗電輪廓
+      </p>
+      <div class="w-full space-y-2 pt-1">
+        <div class="flex items-center gap-2">
+          <input readonly value="zpkd1://aps19esec2-oss.github.io/trex3-digivice/packages/trex3-agumon-hd-demo-v1.zip" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
+          <button onclick="copyTxt('zpkd1://aps19esec2-oss.github.io/trex3-digivice/packages/trex3-agumon-hd-demo-v1.zip', this)" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 whitespace-nowrap">複製</button>
+        </div>
+        <button onclick="downloadQr(QR_SRC, 'trex3-agumon-hd-demo-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 HD 測試錶面 QR 圖片</button>
+      </div>
+    </div>
+
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 text-xs text-[var(--muted-foreground)] space-y-1">
+      <p>📱 喺 <strong>Zepp App → 個人檔案 → Amazfit T-Rex 3 → 開發者模式 → ＋ / 掃描</strong> 直接掃碼即可安裝。</p>
+      <p>👀 裝完喺手錶長按錶面切換去「亞古獸 HD 測試錶面」就可以睇實機畫質！</p>
+    </div>
+  </div>
+  <script>const QR_SRC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC0AAAAtCAYAAAA6GuKaAAAAAklEQVR4AewaftIAAAPlSURBVNXBQY7kNhAAwUxB//9yuutAgCAk78zal46wD77MxRe6+EIXX+jmoPKmYlGpOKlUqCwVQ6ViqFSoVKi8qdjdPKg4qewqVCpUKlSWiqGiUlGxU6lYKk4qp4sXKioqOxWVUTEqTio7lScqOxUVlTcXf0llUdmpVKiMiqGiorJU/NbN/6BCZVSovKnYqVT8xsWLioqKNypDpeJUsasYKkPlVFFR8ebmgcq/qVCpUKlQqVCpUKk4qVSoVKgsKj9hH/yCSsVQqVAZFTuVU8V/dXNQqVA5VVSojIqdSoXKUjFUKlROFSqniif2wQuVCpUKlaXipFIxVHYVKhU7lYqhUqEyKp7cPFA5qVTsVJaKRWVUqAyViqFSobKoDJWKoTIqdhcPKkaFyqgYKqeKXcWpYqlQqRgqo6JiqXhycVBZVBaVUTFUKp6oVIyKCpWholLxREVF5Y198EKlYlGpUKlYVEaFyq5iUakYKhUqo0KlQmVUPLEP/oXKUrFTqVhURsWiUqFSoVKhslQMlVGhslTsLg4qKkvFqNipVJwqFpWhUqFScVI5VVRUnG4OFU9UTioVKqNCZVSMipPKUqGiUqGisqvYXbxQGSoVFbuKpaJiqVhUThWjYlRUqFSMilFxuvkBlaVCRaViqDypGCoVFUOlQmVUqCwVKkOlYndzUDlVLCoVQ2WpUKnYqSwqFRWjYlexVLyxDw4qFTuVipNKxU6lYqdSoTIqVCpURoXKUvHk4g9URoXKojIqhspQqRgqKovKrkJlVIyKigqVJzc/pLKrUNmpVKhUVKiojIqdyqhQ2VUMlYrdxUFlqIyKUVExVEbFqFhUKlRGxaKisqtQ+Q37YKNSMVQqVHYVKhU7lQqVpWKoVKiMiqGyVKhUqFQ8sQ82Kk8qTiqjQqVCZVSoLBUqFSqjQqViqFQsKhWniwcVFaOiQmWnUjFUKlQqKlQqFpWKUTFUFpWKk8rp4oVKhcqoWFQqVBaVij9ROalULCqj4snND6jsKpaKobKoDJWKoTIqVE4qO5U39sEvqCwVKkuFSsVQGRVDpWKnUrGojIo3NweVNxUVQ0WlQmWoLCoVQ6WiYqhU7FQqRsVQGRW7mwcVJ5WhMiqGSoXKrkJlpzIqVHYVi0rFqDjdvFBZKnYVQ6ViqVBRWSqGSoWKSoXKUNlVqAyVit3Ff1CholKxVOxUKlQqloqKilHxExd/QUVlVAwVlQqVUTEqRsWiojJUKkbFn1y8qKio2FVULCoVo0KlomKoqOwqFpWhMlRGRcWTmwcqb1RGhUqFSsWoUBkVFYtKhcqoGCoVO5U39sGXufhCF1/o4gv9AwgCtWi1EM9UAAAAAElFTkSuQmCC';
+    document.getElementById('qrImg').src = QR_SRC;
+    function downloadQr(src, filename) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 512, 512);
+        const a = document.createElement('a');
+        a.href = c.toDataURL('image/png');
+        a.download = filename;
+        a.click();
+      };
+      img.src = src;
+    }
+    function copyTxt(val, btn) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => {
+          const old = btn.textContent;
+          btn.textContent = '已複製!';
+          setTimeout(() => btn.textContent = old, 1400);
+        });
+      }
+    }
+  </script>
+</body>
+</html>
