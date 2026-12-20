@@ -3,8 +3,9 @@ import {
   openSync,
   writeSync,
   writeFileSync,
+  readFileSync,
   closeSync,
-  statSync,
+  rmSync,
   O_WRONLY,
   O_RDWR,
   O_CREAT,
@@ -37,6 +38,7 @@ let _stepSensor = null
 let _hrSensor = null
 let _vibrator = null
 let _vibeTimer = null
+let _lastPublishedMs = 0
 
 function getStorage() {
   if (!_storage) {
@@ -115,6 +117,31 @@ export function readWatchHeartRate() {
   }
 }
 
+function playModeOnce(mode) {
+  if (!_vibrator) return
+  try {
+    _vibrator.stop()
+  } catch (_e) {}
+  try {
+    if (typeof _vibrator.setMode === 'function') {
+      _vibrator.setMode(mode)
+    }
+    _vibrator.start()
+  } catch (_e) {}
+}
+
+export function stopVibe() {
+  if (_vibeTimer !== null) {
+    clearTimeout(_vibeTimer)
+    _vibeTimer = null
+  }
+  try {
+    if (_vibrator && typeof _vibrator.stop === 'function') {
+      _vibrator.stop()
+    }
+  } catch (_e) {}
+}
+
 export function vibe(kind = 'light') {
   try {
     if (!_vibrator) _vibrator = new Vibrator()
@@ -122,35 +149,63 @@ export function vibe(kind = 'light') {
       clearTimeout(_vibeTimer)
       _vibeTimer = null
     }
-    if (kind === 'double') {
-      _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_LIGHT })
-      _vibeTimer = setTimeout(() => {
-        _vibeTimer = null
-        try {
-          if (_vibrator) _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_LIGHT })
-        } catch (_e) {}
-      }, 180)
+    try {
+      _vibrator.stop()
+    } catch (_e) {}
+
+    // API 3.6+ (T-Rex 3 / T-Rex 3 Pro): hardware-timed Action[] avoids firmware 4-pulse start({mode}) quirk
+    let types = null
+    try {
+      if (typeof _vibrator.getType === 'function') {
+        types = _vibrator.getType()
+      }
+    } catch (_e) {
+      types = null
+    }
+
+    if (types && types.CONTINUOUS !== undefined && types.PAUSE !== undefined) {
+      if (kind === 'double') {
+        _vibrator.start([
+          { type: types.CONTINUOUS, duration: 40 },
+          { type: types.PAUSE, duration: 95 },
+          { type: types.CONTINUOUS, duration: 40 },
+        ])
+        return
+      }
+      if (kind === 'notify') {
+        _vibrator.start([
+          { type: types.CONTINUOUS, duration: 60 },
+          { type: types.PAUSE, duration: 110 },
+          { type: types.CONTINUOUS, duration: 60 },
+        ])
+        return
+      }
+      const dur = kind === 'strong' ? 65 : 35
+      _vibrator.start([{ type: types.CONTINUOUS, duration: dur }])
       return
     }
-    if (kind === 'notify') {
-      // Two crisp pulses instead of system 3-pulse notification pattern
-      _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_STRONG })
+
+    // Fallback (< API 3.6): setMode(mode) + start() (never start({ mode }))
+    const mode =
+      kind === 'strong' || kind === 'notify'
+        ? VIBRATOR_SCENE_SHORT_STRONG
+        : VIBRATOR_SCENE_SHORT_LIGHT
+    playModeOnce(mode)
+    if (kind === 'double' || kind === 'notify') {
       _vibeTimer = setTimeout(() => {
         _vibeTimer = null
-        try {
-          if (_vibrator) _vibrator.start({ mode: VIBRATOR_SCENE_SHORT_STRONG })
-        } catch (_e) {}
-      }, 220)
-      return
+        playModeOnce(mode)
+      }, kind === 'notify' ? 180 : 140)
     }
-    const mode = kind === 'strong' ? VIBRATOR_SCENE_SHORT_STRONG : VIBRATOR_SCENE_SHORT_LIGHT
-    _vibrator.start({ mode })
   } catch (_e) {}
 }
 
 export function publishWatchfaceSnapshot(state) {
   if (!state) return
-  const nowMs = Date.now()
+  const rawNow = Date.now()
+  const nowMs = rawNow > _lastPublishedMs ? rawNow : _lastPublishedMs + 1
+  _lastPublishedMs = nowMs
+
   let snap = null
   let asciiJson = ''
   let filePayload = ''
@@ -183,19 +238,22 @@ export function publishWatchfaceSnapshot(state) {
     return
   }
 
-  // Channel 1 (Primary): @zos/fs persistent file in App 2039801 /data/digivice_sync.json
+  // Channel 1 (Authoritative): @zos/fs UTF-8 file in App 2039801 /data/digivice_sync.json
   try {
     let wrote = false
-    const buf = asciiToBuffer(filePayload)
     if (typeof writeFileSync === 'function') {
       try {
         writeFileSync({
           path: SYNC_FILE,
-          data: buf,
+          data: filePayload,
+          options: { encoding: 'utf8' },
         })
-        if (typeof statSync === 'function') {
-          const st = statSync({ path: SYNC_FILE })
-          wrote = !!(st && st.size > 0)
+        if (typeof readFileSync === 'function') {
+          const check = readFileSync({
+            path: SYNC_FILE,
+            options: { encoding: 'utf8' },
+          })
+          wrote = typeof check === 'string' && check.indexOf(String(nowMs)) >= 0
         } else {
           wrote = true
         }
@@ -211,6 +269,10 @@ export function publishWatchfaceSnapshot(state) {
       typeof O_CREAT === 'number' &&
       typeof O_TRUNC === 'number'
     ) {
+      try {
+        if (typeof rmSync === 'function') rmSync({ path: SYNC_FILE })
+      } catch (_e) {}
+      const buf = asciiToBuffer(filePayload)
       const writeMode = typeof O_RDWR === 'number' ? O_RDWR : O_WRONLY
       if (typeof writeMode === 'number') {
         const fd = openSync({
@@ -334,6 +396,14 @@ export function saveState(state) {
     }
   } catch (_e) {}
   publishWatchfaceSnapshot(state)
+}
+
+export function flushAppState(state) {
+  if (!state) return
+  try {
+    tickTime(state, Date.now(), readWatchSteps())
+  } catch (_e) {}
+  saveState(state)
 }
 
 export function getAppState() {

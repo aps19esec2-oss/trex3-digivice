@@ -220,6 +220,8 @@ WatchFace({
     this.hrSensor = null
     this.batterySensor = null
     this.animTimer = null
+    this.resumeTimer1 = null
+    this.resumeTimer2 = null
     this.frame = 0
     this.syncTick = 0
     this.lastSyncSig = ''
@@ -274,6 +276,13 @@ WatchFace({
         h: 96,
         src: 'aod/greymon.png',
         show_level: AOD_SL,
+      })
+
+      this.w.delegate = createWidget(widget.WIDGET_DELEGATE, {
+        resume_call: () => {
+          this.refreshSync(true)
+          this.updateClock()
+        },
       })
 
       this.onMinuteCb = () => {
@@ -541,8 +550,10 @@ WatchFace({
         this.updateClock()
         this.updateMetrics()
         this.startAnim()
+        this.scheduleResumeRecheck()
       },
       pause_call: () => {
+        this.clearResumeTimers()
         this.stopAnim()
       },
     })
@@ -558,7 +569,8 @@ WatchFace({
     const diagParts = []
     const pushCand = (snap, tag) => {
       if (snap && snap.speciesId && SPECIES_NAME_ZH[snap.speciesId]) {
-        candidates.push({ snap, tag })
+        const isFile = tag === 'F1' || tag === 'F1b' || tag === 'HF' || tag === 'SF'
+        candidates.push({ snap, tag, isFile })
         return true
       }
       return false
@@ -825,13 +837,17 @@ WatchFace({
       return null
     }
     this.syncDiag = ''
-    let best = candidates[0].snap
+    let best = candidates[0]
     for (let i = 1; i < candidates.length; i += 1) {
-      if (candidates[i].snap.updatedAt > best.updatedAt) {
-        best = candidates[i].snap
+      const cur = candidates[i]
+      if (
+        cur.snap.updatedAt > best.snap.updatedAt ||
+        (cur.snap.updatedAt === best.snap.updatedAt && cur.isFile && !best.isFile)
+      ) {
+        best = cur
       }
     }
-    return best
+    return best.snap
   },
 
   refreshSync(force = false) {
@@ -871,10 +887,14 @@ WatchFace({
       this.lastSyncSig = sig
       this.syncData = nextData
 
+      const prevSpecies = this.activeSpeciesId
       if (this.syncData && this.syncData.speciesId) {
         this.activeSpeciesId = this.syncData.speciesId
       } else if (fb) {
         this.activeSpeciesId = fb.speciesId
+      }
+      if (this.activeSpeciesId !== prevSpecies) {
+        this.frame = 0
       }
 
       // Always keep AOD outline sprite in sync
@@ -1248,7 +1268,34 @@ WatchFace({
     }
   },
 
+  clearResumeTimers() {
+    if (this.resumeTimer1 !== null) {
+      clearTimeout(this.resumeTimer1)
+      this.resumeTimer1 = null
+    }
+    if (this.resumeTimer2 !== null) {
+      clearTimeout(this.resumeTimer2)
+      this.resumeTimer2 = null
+    }
+  },
+
+  scheduleResumeRecheck() {
+    if (this.isAodScene) return
+    this.clearResumeTimers()
+    this.resumeTimer1 = setTimeout(() => {
+      this.resumeTimer1 = null
+      this.refreshSync(true)
+      this.updateMetrics()
+    }, 350)
+    this.resumeTimer2 = setTimeout(() => {
+      this.resumeTimer2 = null
+      this.refreshSync(true)
+      this.updateMetrics()
+    }, 1200)
+  },
+
   onDestroy() {
+    this.clearResumeTimers()
     this.stopAnim()
     try {
       if (this.timeSensor && this.onMinuteCb && typeof this.timeSensor.offPerMinute === 'function') {

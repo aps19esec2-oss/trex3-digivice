@@ -15,6 +15,7 @@ import {
   saveState,
   readWatchSteps,
   vibe,
+  stopVibe,
 } from '../utils/bridge'
 import {
   tickTime,
@@ -379,7 +380,7 @@ Page({
     const pet = st.active
 
     let shouldSave = false
-    if (this.state.tickCounter % 5 === 0) {
+    if (this.state.tickCounter % 2 === 0) {
       const events = tickTime(st, Date.now(), readWatchSteps())
       if (events && events.length > 0) {
         shouldSave = true
@@ -400,7 +401,7 @@ Page({
         }
       }
     }
-    if (pet.speciesId !== this.state.lastPublishedSpeciesId || this.state.tickCounter % 15 === 0) {
+    if (pet.speciesId !== this.state.lastPublishedSpeciesId || this.state.tickCounter % 10 === 0) {
       shouldSave = true
     }
     if (shouldSave) {
@@ -550,6 +551,7 @@ Page({
   },
 
   onDestroy() {
+    stopVibe()
     try {
       const st = getAppState()
       tickTime(st, Date.now(), readWatchSteps())

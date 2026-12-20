@@ -1,4 +1,4 @@
-import { loadState, saveState } from './utils/bridge'
+import { loadState, flushAppState, stopVibe } from './utils/bridge'
 
 App({
   globalData: {
@@ -8,8 +8,9 @@ App({
     this.globalData.state = loadState()
   },
   onDestroy() {
+    stopVibe()
     if (this.globalData.state) {
-      saveState(this.globalData.state)
+      flushAppState(this.globalData.state)
     }
   },
 })
