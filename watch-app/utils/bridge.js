@@ -29,6 +29,7 @@ const STORAGE_KEY = 'digivice_state_v2'
 const SHARE_SCOPE = 'digivice-sync'
 const SHARE_LOCAL_FILE = 'digivice-share.json'
 const SYNC_FILE = 'digivice_sync.json'
+const LIVE_STATE_FILE = 'digivice_state_sync.json'
 const SYSPRO_KEY = 'dv_sync_v2'
 
 let _storage = null
@@ -200,21 +201,123 @@ export function vibe(kind = 'light') {
   } catch (_e) {}
 }
 
+function writeTextSyncVerified(filePath, payload, token) {
+  try {
+    let wrote = false
+    if (typeof writeFileSync === 'function') {
+      try {
+        writeFileSync({
+          path: filePath,
+          data: payload,
+          options: { encoding: 'utf8' },
+        })
+        if (typeof readFileSync === 'function') {
+          const check = readFileSync({
+            path: filePath,
+            options: { encoding: 'utf8' },
+          })
+          wrote = typeof check === 'string' && check.indexOf(token) >= 0
+        } else {
+          wrote = true
+        }
+      } catch (_e) {
+        wrote = false
+      }
+    }
+    if (
+      !wrote &&
+      typeof openSync === 'function' &&
+      typeof writeSync === 'function' &&
+      typeof closeSync === 'function' &&
+      typeof O_CREAT === 'number' &&
+      typeof O_TRUNC === 'number'
+    ) {
+      try {
+        if (typeof rmSync === 'function') rmSync({ path: filePath })
+      } catch (_e) {}
+      const buf = asciiToBuffer(payload)
+      const writeMode = typeof O_RDWR === 'number' ? O_RDWR : O_WRONLY
+      if (typeof writeMode === 'number') {
+        const fd = openSync({
+          path: filePath,
+          flag: writeMode | O_CREAT | O_TRUNC,
+        })
+        if (typeof fd === 'number' && fd >= 0) {
+          try {
+            writeSync({
+              fd,
+              buffer: buf,
+              options: { offset: 0, length: buf.byteLength },
+            })
+            wrote = true
+          } finally {
+            try {
+              closeSync({ fd })
+            } catch (_e) {
+              try {
+                closeSync(fd)
+              } catch (_e2) {}
+            }
+          }
+        }
+      }
+    }
+    return wrote
+  } catch (_e) {
+    return false
+  }
+}
+
+function buildLiveSyncPayload(state, nowMs) {
+  return {
+    schemaVersion: state.schemaVersion || 2,
+    updatedAt: nowMs,
+    lastTickMs: state.lastTickMs || nowMs,
+    active: state.active,
+    backup: state.backup
+      ? {
+          version: state.backup.version,
+          speciesId: state.backup.speciesId,
+          stage: state.backup.stage,
+        }
+      : null,
+    settings: {
+      speedMultiplier: state.settings && state.settings.speedMultiplier === 2 ? 2 : 1,
+      stepDpEnabled: !(state.settings && state.settings.stepDpEnabled === false),
+      selectedBg: (state.settings && state.settings.selectedBg) || 'grasslands',
+    },
+    quests: {
+      v1Cleared: (state.quests && state.quests.v1Cleared) || 0,
+      v2Cleared: (state.quests && state.quests.v2Cleared) || 0,
+    },
+    meta: {
+      lastStepTotal: (state.meta && state.meta.lastStepTotal) || 0,
+      stepDpRemainder: (state.meta && state.meta.stepDpRemainder) || 0,
+      lastStepDateKey: (state.meta && state.meta.lastStepDateKey) || '',
+    },
+  }
+}
+
 export function publishWatchfaceSnapshot(state) {
   if (!state) return
   const rawNow = Date.now()
   const nowMs = rawNow > _lastPublishedMs ? rawNow : _lastPublishedMs + 1
   _lastPublishedMs = nowMs
+  const token = String(nowMs)
 
   let snap = null
   let asciiJson = ''
   let filePayload = ''
+  let liveAsciiJson = ''
+  let liveFilePayload = ''
   let compact = ''
   try {
     snap = getWatchfaceSnapshot(state, nowMs)
     snap.updatedAt = nowMs
     asciiJson = toAsciiJson(snap)
     filePayload = `${asciiJson}\n`
+    liveAsciiJson = toAsciiJson(buildLiveSyncPayload(state, nowMs))
+    liveFilePayload = `${liveAsciiJson}\n`
     compact = [
       'v2',
       nowMs,
@@ -238,73 +341,17 @@ export function publishWatchfaceSnapshot(state) {
     return
   }
 
-  // Channel 1 (Authoritative): @zos/fs UTF-8 file in App 2039801 /data/digivice_sync.json
-  try {
-    let wrote = false
-    if (typeof writeFileSync === 'function') {
-      try {
-        writeFileSync({
-          path: SYNC_FILE,
-          data: filePayload,
-          options: { encoding: 'utf8' },
-        })
-        if (typeof readFileSync === 'function') {
-          const check = readFileSync({
-            path: SYNC_FILE,
-            options: { encoding: 'utf8' },
-          })
-          wrote = typeof check === 'string' && check.indexOf(String(nowMs)) >= 0
-        } else {
-          wrote = true
-        }
-      } catch (_e) {
-        wrote = false
-      }
-    }
-    if (
-      !wrote &&
-      typeof openSync === 'function' &&
-      typeof writeSync === 'function' &&
-      typeof closeSync === 'function' &&
-      typeof O_CREAT === 'number' &&
-      typeof O_TRUNC === 'number'
-    ) {
-      try {
-        if (typeof rmSync === 'function') rmSync({ path: SYNC_FILE })
-      } catch (_e) {}
-      const buf = asciiToBuffer(filePayload)
-      const writeMode = typeof O_RDWR === 'number' ? O_RDWR : O_WRONLY
-      if (typeof writeMode === 'number') {
-        const fd = openSync({
-          path: SYNC_FILE,
-          flag: writeMode | O_CREAT | O_TRUNC,
-        })
-        if (typeof fd === 'number' && fd >= 0) {
-          try {
-            writeSync({
-              fd,
-              buffer: buf,
-              options: { offset: 0, length: buf.byteLength },
-            })
-            wrote = true
-          } finally {
-            try {
-              closeSync({ fd })
-            } catch (_e) {
-              try {
-                closeSync(fd)
-              } catch (_e2) {}
-            }
-          }
-        }
-      }
-    }
-  } catch (_e) {}
+  // Channel 1 (Authoritative): @zos/fs UTF-8 files in App 2039801 /data/
+  writeTextSyncVerified(LIVE_STATE_FILE, liveFilePayload, token)
+  writeTextSyncVerified(SYNC_FILE, filePayload, token)
 
   // Channel 2 (Secondary): @zos/storage ShareLocalStorage
   try {
     const sl = getShareLocal()
     if (sl) {
+      try {
+        sl.setItem('liveJson', liveAsciiJson)
+      } catch (_e) {}
       try {
         sl.setItem('compact', compact)
       } catch (_e) {}
@@ -325,10 +372,13 @@ export function publishWatchfaceSnapshot(state) {
         shared.putString('compact', compact)
       } catch (_e) {}
       try {
-        shared.putString('updatedAtStr', String(nowMs))
+        shared.putString('updatedAtStr', token)
       } catch (_e) {}
       try {
         shared.putString('snapJson', asciiJson)
+      } catch (_e) {}
+      try {
+        shared.putString('liveJson', liveAsciiJson)
       } catch (_e) {}
       try {
         shared.putInt('version', snap.version)

@@ -47,6 +47,26 @@ function dateKeyOf(ms) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// Deterministic [0, 1) roll so Watchface live simulation and Watch App always match 100%
+function seededRoll(pet, salt = 0) {
+  let h = 2166136261 >>> 0;
+  const nums = [
+    Math.floor((pet.bornAt || 0) / 1000),
+    pet.version || 1,
+    pet.stage || 0,
+    pet.stageBattles || 0,
+    pet.totalWins || 0,
+    pet.careMistakes || 0,
+    pet.injuryCount || 0,
+    salt || 0,
+  ];
+  for (let i = 0; i < nums.length; i += 1) {
+    h ^= (nums[i] >>> 0);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return (h >>> 0) / 4294967296;
+}
+
 export function createPetSlot(version = 1, nowMs = Date.now(), traitedEgg = false) {
   const eggId = version === 2 ? 'egg_v2' : 'egg_v1';
   return {
@@ -305,10 +325,12 @@ export function syncWatchSteps(state, watchSteps, nowMs = Date.now()) {
 }
 
 // Advance simulation cleanly in slices (safe for offline catch-up up to 72h)
-export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Math.random) {
+export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = null) {
   if (watchSteps !== null) syncWatchSteps(state, watchSteps, nowMs);
   const events = [];
   const pet = state.active;
+  let rollIdx = 0;
+  const activeRng = typeof rng === 'function' ? rng : () => seededRoll(pet, rollIdx++);
 
   let elapsed = Math.max(0, nowMs - (state.lastTickMs || nowMs));
   if (elapsed > MAX_CATCHUP_MS) elapsed = MAX_CATCHUP_MS;
@@ -321,10 +343,10 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Mat
 
   // Handle egg 8s hatch directly if fast elapsed
   const speed = state.settings.speedMultiplier === 2 ? 2 : 1;
-  const sliceMs = pet.stage <= STAGE.BABY1 ? 10 * 1000 : 5 * MIN_MS;
   let cursor = startMs;
 
   while (cursor < nowMs && !pet.isDead && !pet.isFrozen) {
+    const sliceMs = pet.stage === STAGE.EGG ? 2 * 1000 : pet.stage === STAGE.BABY1 ? 10 * 1000 : 5 * MIN_MS;
     const step = Math.min(sliceMs, nowMs - cursor);
     cursor += step;
     const sp = getSpecies(pet.speciesId);
@@ -423,7 +445,7 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Mat
           if (pet.poopCount < 8) {
             pet.poopCount += 1;
             if (pet.poopCount >= 8) {
-              injurePet(pet, cursor, rng);
+              injurePet(pet, cursor, activeRng);
               events.push({ type: 'injured', reason: '累積 8 坨大便' });
             }
           }
@@ -449,13 +471,13 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Mat
     if (pet.hunger > 0 && pet.strength > 0) {
       pet.emptySinceMs = 0;
     } else if (pet.emptySinceMs && cursor - pet.emptySinceMs >= 12 * HOUR_MS) {
-      killPet(pet, '空腹或虛弱逾 12 小時', rng);
+      killPet(pet, '空腹或虛弱逾 12 小時', activeRng);
       events.push({ type: 'death', reason: pet.deathReason });
       break;
     }
 
     if (pet.isInjured && pet.injuredSinceMs && cursor - pet.injuredSinceMs >= 6 * HOUR_MS) {
-      killPet(pet, '受傷逾 6 小時未治療', rng);
+      killPet(pet, '受傷逾 6 小時未治療', activeRng);
       events.push({ type: 'death', reason: pet.deathReason });
       break;
     }
@@ -464,9 +486,9 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Mat
     pet.stageElapsedMs += step * speed;
     const reqMs = STAGE_EVO_MS[sp.stage];
     if (reqMs && pet.stageElapsedMs >= reqMs) {
-      const res = pickNaturalEvolution(pet, rng);
+      const res = pickNaturalEvolution(pet, activeRng);
       if (res.died) {
-        killPet(pet, res.reason, rng);
+        killPet(pet, res.reason, activeRng);
         events.push({ type: 'death', reason: pet.deathReason });
         break;
       } else if (res.nextId) {
@@ -477,7 +499,7 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = Mat
         pet.stageElapsedMs = reqMs - 6 * HOUR_MS;
       }
     } else if ((sp.stage === STAGE.ULTIMATE || sp.stage === STAGE.ULTRA) && pet.stageElapsedMs >= 48 * HOUR_MS && pet.careMistakes >= 5) {
-      killPet(pet, '究極體照顧失誤達 5 次', rng);
+      killPet(pet, '究極體照顧失誤達 5 次', activeRng);
       events.push({ type: 'death', reason: pet.deathReason });
       break;
     }
@@ -868,6 +890,7 @@ export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
     isSick: pet.isInjured ? 1 : 0,
     isSleeping: pet.isSleeping ? 1 : 0,
     isFrozen: pet.isFrozen ? 1 : 0,
+    isDead: pet.isDead ? 1 : 0,
     hasAlert: hasActiveCall(pet) || pet.isInjured || pet.poopCount >= 4 ? 1 : 0,
     winRate: getWinRatio(pet),
     zoneIndex: cleared,
@@ -875,5 +898,7 @@ export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
     selectedBg: state.settings.selectedBg,
     timePhase: getTimeOfDayPhase(nowMs),
     canJogress: canJogress(state) ? 1 : 0,
+    stageElapsedMs: pet.stageElapsedMs || 0,
+    speedMultiplier: state.settings && state.settings.speedMultiplier === 2 ? 2 : 1,
   };
 }
