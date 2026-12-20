@@ -11,7 +11,7 @@ import { back } from '@zos/router'
 import { getAppState, saveState, vibe } from '../utils/bridge'
 import { rebirth } from '../utils/engine'
 import { DEX_SPECIES, getSpecies, STAGE_NAMES, ATTR_NAMES } from '../utils/species'
-import { BACKGROUNDS, BG_ORDER } from '../utils/quests'
+import { BACKGROUNDS, BG_ORDER, resolveBgAsset, getTimeOfDayPhase } from '../utils/quests'
 
 Page({
   state: {
@@ -347,7 +347,7 @@ Page({
     this.state.widgets.tabBg.setProperty(prop.MORE, {
       x: 188, y: 38, w: 104, h: 40, radius: 12,
       normal_color: tabColor('bg'), press_color: 0x38bdf8, color: 0xffffff, text_size: 18,
-      text: `背景 ${unlockedBgs.length}/7`,
+      text: `背景 ${unlockedBgs.length}/${BG_ORDER.length}`,
     })
     this.state.widgets.tabSet.setProperty(prop.MORE, {
       x: 298, y: 38, w: 104, h: 40, radius: 12,
@@ -405,9 +405,12 @@ Page({
       const bg = BACKGROUNDS[bgId]
       const unlocked = unlockedBgs.includes(bgId)
       const active = st.settings.selectedBg === bgId
+      const nowMs = Date.now()
+      const phaseNames = { day: '日間', dusk: '黃昏', night: '夜晚' }
+      const phaseTag = bg.timeBased ? ` · ${phaseNames[getTimeOfDayPhase(nowMs)] || '日間'}` : ''
       this.state.widgets.header.setProperty(
         prop.TEXT,
-        `背景 ${this.state.bgIdx + 1}/7 · ${bg.nameZh}`
+        `背景 ${this.state.bgIdx + 1}/${BG_ORDER.length} · ${bg.nameZh}${phaseTag}`
       )
       this.state.widgets.bgPreview.setProperty(prop.MORE, {
         x: 135,
@@ -415,12 +418,14 @@ Page({
         w: 210,
         h: 120,
         auto_scale: true,
-        src: `bgs/${bgId}.png`,
+        src: resolveBgAsset(bgId, nowMs),
       })
       this.state.widgets.infoText.setProperty(
         prop.TEXT,
         unlocked
-          ? (active ? '✅ 目前使用中的彩色舞台背景' : '已解鎖！點擊下方按鈕套用')
+          ? (active
+              ? `✅ 目前使用中的彩色舞台背景${bg.timeBased ? ' (隨時間自動切換日/黃昏/夜)' : ''}`
+              : `已解鎖！點擊下方按鈕套用${bg.timeBased ? '\n支援 06:00 日 / 16:00 黃昏 / 19:00 夜自動切換' : ''}`)
           : `🔒 未解鎖\n條件：${bg.unlockDesc}`
       )
       this.state.widgets.applyBgBtn.setProperty(

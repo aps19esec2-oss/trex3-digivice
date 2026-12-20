@@ -218,10 +218,10 @@ test('Power bonus, DMC HitRate formula, Quest Area clear unlocks BG & Step-to-DP
   s.active.traitedEgg = true;
   s.active.dp = 20;
 
-  // Base 65 + 8 (full str) + 8 (traited) = 81
-  assert.equal(getEffectivePower(s.active), 81);
-  // Greymon (Va, 81) vs Betamon (Vi, 15): round(8100/96) + 5 = 84 + 5 = 89%
-  assert.equal(calcHitRate(81, 'Va', 15, 'Vi'), 89);
+  // Base 50 + 8 (full str) + 8 (traited) = 66
+  assert.equal(getEffectivePower(s.active), 66);
+  // Greymon (Va, 66) vs Betamon (Vi, 15): round(6600/81) + 5 = 81 + 5 = 86%
+  assert.equal(calcHitRate(66, 'Va', 15, 'Vi'), 86);
 
   // Run Area 1 with deterministic high-roll wins (rng returning 0.35 hits at 89% and misses injury? Let's control rng cleanly)
   let seq = 0;

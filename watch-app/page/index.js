@@ -26,6 +26,7 @@ import {
   canJogress,
 } from '../utils/engine'
 import { getSpecies, STAGE, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../utils/species'
+import { resolveBgAsset } from '../utils/quests'
 
 const ACTIONS = [
   { id: 'status', label: '狀態', icon: 'icons/icon_status.png', x: 102, y: 92 },
@@ -76,7 +77,7 @@ Page({
       y: 146,
       w: 300,
       h: 176,
-      src: `bgs/${appState.settings.selectedBg || 'grasslands'}.png`,
+      src: resolveBgAsset(appState.settings.selectedBg || 'grasslands', Date.now()),
     })
 
     // Dark tint overlay when lights off or sleeping
@@ -441,7 +442,7 @@ Page({
       y: 146,
       w: 300,
       h: 176,
-      src: `bgs/${bgId}.png`,
+      src: resolveBgAsset(bgId, Date.now()),
     })
 
     // Dark / frost overlays

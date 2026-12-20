@@ -168,6 +168,29 @@ export function hydrateState(raw, nowMs = Date.now()) {
   if (!SPECIES[state.active.speciesId]) {
     state.active.speciesId = state.active.version === 2 ? 'egg_v2' : 'egg_v1';
   }
+  const bgMap = { dmc_logo: 'logo_v1', box_art: 'box_art_v1' };
+  if (bgMap[state.settings.selectedBg]) {
+    state.settings.selectedBg = bgMap[state.settings.selectedBg];
+  }
+  if (!BACKGROUNDS[state.settings.selectedBg]) {
+    state.settings.selectedBg = state.active.version === 2 ? 'desert' : 'grasslands';
+  }
+  if (Array.isArray(state.meta.unlockedBgs)) {
+    const migrated = [];
+    for (const id of state.meta.unlockedBgs) {
+      const m = bgMap[id] || id;
+      if (BACKGROUNDS[m] && !migrated.includes(m)) migrated.push(m);
+    }
+    state.meta.unlockedBgs = migrated;
+  } else {
+    state.meta.unlockedBgs = ['grasslands', 'desert', 'office'];
+  }
+  if ((state.meta.totalWins || 0) >= 10 && !state.meta.unlockedBgs.includes('d1')) {
+    state.meta.unlockedBgs.push('d1');
+  }
+  if ((state.meta.totalWins || 0) >= 100 && !state.meta.unlockedBgs.includes('d1_gold')) {
+    state.meta.unlockedBgs.push('d1_gold');
+  }
   return state;
 }
 
@@ -779,6 +802,8 @@ export function resolveSingleBattle(state, enemy, nowMs = Date.now(), rng = Math
     pet.stageWins += 1;
     pet.totalWins += 1;
     state.meta.totalWins += 1;
+    if (state.meta.totalWins >= 10) unlockBackground(state, 'd1');
+    if (state.meta.totalWins >= 100) unlockBackground(state, 'd1_gold');
   }
 
   // DMC manual injury check: 20% on win; 10% + 10% * proteinOverdose on loss (max 80%)

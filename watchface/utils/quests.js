@@ -2,45 +2,61 @@
 // Exact round attributes, powers, bosses, and unlockable dynamic color backgrounds
 
 export const BACKGROUNDS = {
-  grasslands: { id: 'grasslands', nameZh: '草原 Grasslands', unlockDesc: 'Ver.1 預設' },
-  desert:     { id: 'desert',     nameZh: '沙漠 Desert',     unlockDesc: 'Ver.2 預設' },
-  office:     { id: 'office',     nameZh: '廢棄辦公室',       unlockDesc: '雙版本預設' },
-  grid:       { id: 'grid',       nameZh: '數碼格線 Grid',    unlockDesc: '通關 Area 1 解鎖' },
-  dmc_logo:   { id: 'dmc_logo',   nameZh: 'DMC 紀念標誌',     unlockDesc: '通關 Area 4 解鎖' },
-  box_art:    { id: 'box_art',    nameZh: '經典盒繪 BoxArt',  unlockDesc: '通關 Area F 解鎖' },
-  anniv_25:   { id: 'anniv_25',   nameZh: '25 週年紀念',      unlockDesc: '育成真熊仔獸/外星獸解鎖' },
+  grasslands: { id: 'grasslands', nameZh: '草原 Ver.1',    unlockDesc: 'Ver.1 預設（日/昏/夜）', timeBased: true },
+  desert:     { id: 'desert',     nameZh: '沙漠 Ver.2',    unlockDesc: 'Ver.2 預設（日/昏/夜）', timeBased: true },
+  office:     { id: 'office',     nameZh: '廢棄房間',       unlockDesc: '預設背景（無須解鎖）', timeBased: false },
+  d1:         { id: 'd1',         nameZh: 'D-1 競技場',    unlockDesc: '模擬對戰 10 勝解鎖', timeBased: false },
+  d1_gold:    { id: 'd1_gold',    nameZh: 'D-1 金色冠軍',  unlockDesc: '模擬對戰 100 勝解鎖', timeBased: false },
+  grid:       { id: 'grid',       nameZh: '網路空間',       unlockDesc: '關卡 Area 1 通關解鎖', timeBased: false },
+  logo_v1:    { id: 'logo_v1',    nameZh: 'LOGO ver.1',    unlockDesc: 'V1 Area 4 通關解鎖', timeBased: false },
+  logo_v2:    { id: 'logo_v2',    nameZh: 'LOGO ver.2',    unlockDesc: 'V2 Area 4 通關解鎖', timeBased: false },
+  box_art_v1: { id: 'box_art_v1', nameZh: 'Ver.1 包裝背景', unlockDesc: 'V1 全通關（日/昏/夜）', timeBased: true },
+  box_art_v2: { id: 'box_art_v2', nameZh: 'Ver.2 包裝背景', unlockDesc: 'V2 全通關（日/昏/夜）', timeBased: true },
+  anniv_25:   { id: 'anniv_25',   nameZh: '25 週年紀念',    unlockDesc: '育成真熊仔獸/外星獸解鎖', timeBased: false },
 };
 
-export const BG_ORDER = ['grasslands', 'desert', 'office', 'grid', 'dmc_logo', 'box_art', 'anniv_25'];
+export const BG_ORDER = [
+  'grasslands',
+  'desert',
+  'office',
+  'd1',
+  'd1_gold',
+  'grid',
+  'logo_v1',
+  'logo_v2',
+  'box_art_v1',
+  'box_art_v2',
+  'anniv_25',
+];
 
-// DMC Ver.1 — 8 Areas (exact power & attribute sequence from official Quest table)
+// DMC Ver.1 — 8 Areas (exact power & attribute sequence from official Quest sheet)
 export const QUEST_AREAS_V1 = [
   {
     area: 1, label: 'Area 1', nameZh: '檔案島邊境', unlockBg: 'grid',
     rounds: [
-      { enemyId: 'betamon',  attr: 'Vi', power: 15 },
-      { enemyId: 'agumon',   attr: 'Va', power: 19 },
+      { enemyId: 'betamon',   attr: 'Vi', power: 15 },
+      { enemyId: 'agumon',    attr: 'Va', power: 19 },
       { enemyId: 'tyranomon', attr: 'Da', power: 23, isBoss: true },
     ],
   },
   {
     area: 2, label: 'Area 2', nameZh: '荒野峽谷', unlockBg: null,
     rounds: [
-      { enemyId: 'numemon',  attr: 'Vi', power: 19 },
-      { enemyId: 'meramon',  attr: 'Da', power: 23 },
-      { enemyId: 'devimon',  attr: 'Vi', power: 28, isBoss: true },
+      { enemyId: 'numemon', attr: 'Vi', power: 19 },
+      { enemyId: 'meramon', attr: 'Da', power: 23 },
+      { enemyId: 'devimon', attr: 'Vi', power: 28, isBoss: true },
     ],
   },
   {
     area: 3, label: 'Area 3', nameZh: '熔岩高地', unlockBg: null,
     rounds: [
-      { enemyId: 'seadramon', attr: 'Da', power: 28 },
+      { enemyId: 'seadramon', attr: 'Da', power: 38 },
       { enemyId: 'airdramon', attr: 'Va', power: 37 },
       { enemyId: 'greymon',   attr: 'Va', power: 45, isBoss: true },
     ],
   },
   {
-    area: 4, label: 'Area 4', nameZh: '暴龍競技場', unlockBg: 'dmc_logo',
+    area: 4, label: 'Area 4', nameZh: '暴龍競技場', unlockBg: 'logo_v1',
     rounds: [
       { enemyId: 'tyranomon', attr: 'Da', power: 45 },
       { enemyId: 'meramon',   attr: 'Da', power: 55 },
@@ -61,7 +77,7 @@ export const QUEST_AREAS_V1 = [
     area: 6, label: 'Area 6', nameZh: '番長領域', unlockBg: null,
     rounds: [
       { enemyId: 'tyranomon',     attr: 'Da', power: 65 },
-      { enemyId: 'mamemon',       attr: 'Da', power: 80 },
+      { enemyId: 'mamemon',       attr: 'Da', power: 85 },
       { enemyId: 'monzaemon',     attr: 'Va', power: 95 },
       { enemyId: 'banchomamemon', attr: 'Da', power: 120, isBoss: true },
     ],
@@ -77,7 +93,7 @@ export const QUEST_AREAS_V1 = [
     ],
   },
   {
-    area: 8, label: 'Area F', nameZh: '終焉核心', unlockBg: 'box_art',
+    area: 8, label: 'Area F', nameZh: '終焉核心', unlockBg: 'box_art_v1',
     rounds: [
       { enemyId: 'metalgreymon_vi', attr: 'Vi', power: 85 },
       { enemyId: 'banchomamemon',   attr: 'Da', power: 100 },
@@ -88,14 +104,14 @@ export const QUEST_AREAS_V1 = [
   },
 ];
 
-// DMC Ver.2 — 8 Areas (exact power & attribute sequence from official Quest table)
+// DMC Ver.2 — 8 Areas (exact power & attribute sequence from official Quest sheet)
 export const QUEST_AREAS_V2 = [
   {
     area: 1, label: 'Area 1', nameZh: '沙塵綠洲', unlockBg: 'grid',
     rounds: [
-      { enemyId: 'gabumon',     attr: 'Da', power: 15 },
-      { enemyId: 'elecmon',     attr: 'Da', power: 19 },
-      { enemyId: 'garurumon',   attr: 'Va', power: 23, isBoss: true },
+      { enemyId: 'gabumon',   attr: 'Da', power: 15 },
+      { enemyId: 'elecmon',   attr: 'Da', power: 19 },
+      { enemyId: 'garurumon', attr: 'Va', power: 23, isBoss: true },
     ],
   },
   {
@@ -115,7 +131,7 @@ export const QUEST_AREAS_V2 = [
     ],
   },
   {
-    area: 4, label: 'Area 4', nameZh: '蒼狼神殿', unlockBg: 'dmc_logo',
+    area: 4, label: 'Area 4', nameZh: '蒼狼神殿', unlockBg: 'logo_v2',
     rounds: [
       { enemyId: 'birdramon',    attr: 'Va', power: 45 },
       { enemyId: 'angemon',      attr: 'Va', power: 55 },
@@ -152,7 +168,7 @@ export const QUEST_AREAS_V2 = [
     ],
   },
   {
-    area: 8, label: 'Area F', nameZh: '終焉核心', unlockBg: 'box_art',
+    area: 8, label: 'Area F', nameZh: '終焉核心', unlockBg: 'box_art_v2',
     rounds: [
       { enemyId: 'skullgreymon',    attr: 'Vi', power: 85 },
       { enemyId: 'skullmammon',     attr: 'Va', power: 100 },
@@ -178,4 +194,13 @@ export function getTimeOfDayPhase(nowMs = Date.now()) {
   if (hr >= 6 && hr < 16) return 'day';
   if (hr >= 16 && hr < 19) return 'dusk';
   return 'night';
+}
+
+export function resolveBgAsset(bgId, nowMs = Date.now()) {
+  const id = BACKGROUNDS[bgId] ? bgId : 'grasslands';
+  const meta = BACKGROUNDS[id];
+  if (meta.timeBased) {
+    return `bgs/${id}_${getTimeOfDayPhase(nowMs)}.png`;
+  }
+  return `bgs/${id}.png`;
 }
