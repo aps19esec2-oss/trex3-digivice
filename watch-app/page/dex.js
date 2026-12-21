@@ -392,7 +392,7 @@ Page({
           prop.TEXT,
           `${sp.nameZh} [${ATTR_NAMES[sp.attr] || '無'}]\n` +
           `基礎戰力 ${sp.basePower} · 上限DP ${sp.maxDp} · 體重 ${sp.minWeight}G\n` +
-          `睡眠 ${sp.bedHour || 21}:00 - 07:00`
+          `睡眠 ${sp.bedHour || 21}:00 - 08:00`
         )
       } else {
         this.state.widgets.infoText.setProperty(

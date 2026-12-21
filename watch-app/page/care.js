@@ -208,7 +208,7 @@ Page({
         `本階對戰 ${pet.stageBattles}場 (${pet.stageWins}勝)\n` +
         `本階勝率 ${wr}% · 總勝 ${pet.totalWins}場\n` +
         `失誤 M:${pet.careMistakes} · 睡擾 Z:${pet.sleepDisturbances}\n` +
-        `睡眠 ${sp.bedHour || 21}:00 - 07:00`
+        `睡眠 ${sp.bedHour || 21}:00 - 08:00`
       )
     } else {
       const bk = st.backup
@@ -285,7 +285,7 @@ Page({
       press_color: 0x38bdf8,
       color: 0xffffff,
       text_size: 22,
-      text: '💊 蛋白質 (+筋力/+2DP/+2G)',
+      text: '💊 蛋白質 (+筋力/+2G/每4+1DP)',
       click_func: () => {
         this.state.cursor = 1
         this.updateFeedCursor()

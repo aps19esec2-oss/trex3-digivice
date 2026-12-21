@@ -17,14 +17,11 @@ import { getQuestArea, getTimeOfDayPhase, BACKGROUNDS } from './quests.js';
 
 export const SCHEMA_VERSION = 2;
 
-// Exact DMC Ver.1 10-round repeating training pattern (H = High / UP, L = Low / DOWN)
-// Humulos DMC Manual verified: 01 BBBAA, 02 ABABB, 03 BABBA, 04 ABBAB, 05 AAABA,
-//                              06 BBAAB, 07 ABBBA, 08 BAABB, 09 BABAB, 10 ABAAA
-// (where A = High attack, B = Low attack; matching the winning move scores a hit)
+// Exact DMC Ver.1 10-round repeating training pattern (H = High / A, L = Low / B)
+// Matches Google Sheet 基本操作說明 ①–⑩ order:
+// ① ABBAB, ② AAABA, ③ BBAAB, ④ ABBBA, ⑤ BAABB,
+// ⑥ BABAB, ⑦ ABAAA, ⑧ BBBAA, ⑨ ABABB, ⑩ BABBA
 export const V1_TRAIN_PATTERNS = [
-  'LLLHH',
-  'HLHLL',
-  'LHLLH',
   'HLLHL',
   'HHHLH',
   'LLHHL',
@@ -32,6 +29,9 @@ export const V1_TRAIN_PATTERNS = [
   'LHHLL',
   'LHLHL',
   'HLHHH',
+  'LLLHH',
+  'HLHLL',
+  'LHLLH',
 ];
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -786,7 +786,7 @@ export function resolveSingleBattle(state, enemy, nowMs = Date.now(), rng = Math
   let pHits = 0;
   let eHits = 0;
   const log = [];
-  for (let turn = 1; turn <= 5 && pHits < 3 && eHits < 3; turn += 1) {
+  for (let turn = 1; turn <= 20 && pHits < 3 && eHits < 3; turn += 1) {
     const pLand = rng() * 100 < pHit;
     const eLand = rng() * 100 < eHit;
     if (pLand) pHits += 1;
@@ -798,12 +798,19 @@ export function resolveSingleBattle(state, enemy, nowMs = Date.now(), rng = Math
   pet.stageBattles += 1;
   pet.totalBattles += 1;
   state.meta.totalBattles += 1;
+  const newBgUnlocks = [];
   if (win) {
     pet.stageWins += 1;
     pet.totalWins += 1;
     state.meta.totalWins += 1;
-    if (state.meta.totalWins >= 10) unlockBackground(state, 'd1');
-    if (state.meta.totalWins >= 100) unlockBackground(state, 'd1_gold');
+    if (state.meta.totalWins >= 10 && !state.meta.unlockedBgs.includes('d1')) {
+      unlockBackground(state, 'd1');
+      newBgUnlocks.push('d1');
+    }
+    if (state.meta.totalWins >= 100 && !state.meta.unlockedBgs.includes('d1_gold')) {
+      unlockBackground(state, 'd1_gold');
+      newBgUnlocks.push('d1_gold');
+    }
   }
 
   // DMC manual injury check: 20% on win; 10% + 10% * proteinOverdose on loss (max 80%)
@@ -827,6 +834,7 @@ export function resolveSingleBattle(state, enemy, nowMs = Date.now(), rng = Math
     injuredNow,
     died: pet.isDead,
     enemy,
+    newBgUnlocks,
     msg: win ? `勝利！(命中率 ${pHit}%)` : `落敗… (命中率 ${pHit}%)`,
   };
 }

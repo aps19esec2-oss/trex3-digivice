@@ -129,6 +129,7 @@ test('Ver.1 High/Low pattern training & Ver.2 Power Meter training', () => {
   s.active.weight = 25;
 
   const { pattern } = getNextV1TrainPattern(s);
+  assert.equal(pattern, 'HLLHL'); // ① ABBAB per Google Sheet
   const res1 = finishV1Training(s, pattern, t0);
   assert.equal(res1.success, true);
   assert.equal(res1.hits, 5);
