@@ -510,14 +510,15 @@ Page({
 
     this.state.keyHandler = (key, keyEvent) => {
       if (keyEvent !== KEY_EVENT_CLICK) return false
+      const count = getAppState().backup ? 3 : 4
       if (key === KEY_UP) {
-        this.state.cursor = (this.state.cursor + 3) % 4
+        this.state.cursor = (this.state.cursor + count - 1) % count
         vibe('double')
         this.updateLightCursor()
         return true
       }
       if (key === KEY_DOWN) {
-        this.state.cursor = (this.state.cursor + 1) % 4
+        this.state.cursor = (this.state.cursor + 1) % count
         vibe('double')
         this.updateLightCursor()
         return true
@@ -532,17 +533,26 @@ Page({
       onKey({ callback: this.state.keyHandler })
     } catch (_e) {}
 
-    this.updateLightCursor()
     this.refreshLights()
   },
 
   updateLightCursor() {
-    const rects = [
-      { x: 74, y: 88, w: 332, h: 66 },
-      { x: 74, y: 156, w: 332, h: 66 },
-      { x: 74, y: 224, w: 164, h: 66 },
-      { x: 242, y: 224, w: 164, h: 66 },
-    ]
+    const hasBackup = !!getAppState().backup
+    if (hasBackup && this.state.cursor >= 3) {
+      this.state.cursor = 2
+    }
+    const rects = hasBackup
+      ? [
+          { x: 74, y: 88, w: 332, h: 66 },
+          { x: 74, y: 156, w: 332, h: 66 },
+          { x: 74, y: 224, w: 332, h: 66 },
+        ]
+      : [
+          { x: 74, y: 88, w: 332, h: 66 },
+          { x: 74, y: 156, w: 332, h: 66 },
+          { x: 74, y: 224, w: 164, h: 66 },
+          { x: 242, y: 224, w: 164, h: 66 },
+        ]
     const r = rects[this.state.cursor] || rects[0]
     this.state.widgets.lightRing.setProperty(prop.MORE, {
       x: r.x,
@@ -557,7 +567,6 @@ Page({
 
   execLightAction(idx) {
     this.state.cursor = idx
-    this.updateLightCursor()
     const st = getAppState()
     if (idx === 0) {
       const res = toggleLights(st, Date.now())
@@ -595,13 +604,48 @@ Page({
         prop.TEXT,
         `備份: V${st.backup.version} ${bSp.nameZh} (${STAGE_NAMES[st.backup.stage]})`
       )
-      this.state.widgets.bkBtn1.setProperty(prop.TEXT, '🔄 換出備份')
-      this.state.widgets.bkBtn2.setProperty(prop.TEXT, '🔄 換出備份')
+      this.state.widgets.bkBtn1.setProperty(prop.MORE, {
+        x: 78,
+        y: 228,
+        w: 324,
+        h: 58,
+        radius: 16,
+        normal_color: 0x7c3aed,
+        press_color: 0xa78bfa,
+        color: 0xffffff,
+        text_size: 21,
+        text: '🔄 換出備份',
+      })
+      this.state.widgets.bkBtn2.setProperty(prop.VISIBLE, false)
     } else {
       this.state.widgets.bkInfo.setProperty(prop.TEXT, '備份槽目前空置（存入後開新蛋）')
-      this.state.widgets.bkBtn1.setProperty(prop.TEXT, '備份+V1蛋')
-      this.state.widgets.bkBtn2.setProperty(prop.TEXT, '備份+V2蛋')
+      this.state.widgets.bkBtn1.setProperty(prop.MORE, {
+        x: 78,
+        y: 228,
+        w: 156,
+        h: 58,
+        radius: 16,
+        normal_color: 0x7c3aed,
+        press_color: 0xa78bfa,
+        color: 0xffffff,
+        text_size: 18,
+        text: '備份+V1蛋',
+      })
+      this.state.widgets.bkBtn2.setProperty(prop.MORE, {
+        x: 246,
+        y: 228,
+        w: 156,
+        h: 58,
+        radius: 16,
+        normal_color: 0x0f766e,
+        press_color: 0x14b8a6,
+        color: 0xffffff,
+        text_size: 18,
+        text: '備份+V2蛋',
+      })
+      this.state.widgets.bkBtn2.setProperty(prop.VISIBLE, true)
     }
+    this.updateLightCursor()
   },
 
   // ===== MODE 4: REBIRTH (CHOOSE V1 / V2 EGG) =====

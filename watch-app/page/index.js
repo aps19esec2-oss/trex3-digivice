@@ -21,7 +21,7 @@ import {
   tickTime,
   cleanPoop,
   healPet,
-  hasActiveCall,
+  getAlertInfo,
   getWinRatio,
   canJogress,
 } from '../utils/engine'
@@ -53,6 +53,9 @@ Page({
     widgets: {},
     keyHandler: null,
     lastPublishedSpeciesId: '',
+    lastAlertKey: '',
+    lastAlertVibeMs: 0,
+    alertVibeCount: 0,
   },
 
   build() {
@@ -61,6 +64,10 @@ Page({
     tickTime(appState, Date.now(), readWatchSteps())
     saveState(appState)
     this.state.lastPublishedSpeciesId = appState.active.speciesId
+    const initAlert = getAlertInfo(appState.active, canJogress(appState))
+    this.state.lastAlertKey = initAlert.kind ? `${appState.active.speciesId}|${initAlert.kind}` : ''
+    this.state.lastAlertVibeMs = initAlert.kind ? Date.now() : 0
+    this.state.alertVibeCount = 0
 
     // Circular AMOLED black shell frame
     createWidget(widget.IMG, {
@@ -381,27 +388,64 @@ Page({
     const pet = st.active
 
     let shouldSave = false
+    let vibedThisTick = false
+    const nowMs = Date.now()
     if (this.state.tickCounter % 2 === 0) {
-      const events = tickTime(st, Date.now(), readWatchSteps())
+      const events = tickTime(st, nowMs, readWatchSteps())
       if (events && events.length > 0) {
         shouldSave = true
         const ev = events[events.length - 1]
         if (ev.type === 'hatch' || ev.type === 'evolve') {
           vibe('notify')
+          vibedThisTick = true
           const spName = getSpecies(ev.speciesId).nameZh
           this.showToast(ev.type === 'hatch' ? `🥚 孵化！${spName}` : `★ 進化！${spName}`, 6)
+        } else if (ev.type === 'call') {
+          vibe('notify')
+          vibedThisTick = true
+          this.showToast(`🔔 ${ev.reason || '數碼獸呼叫中！'}`, 7)
         } else if (ev.type === 'death') {
           vibe('strong')
+          vibedThisTick = true
           this.showToast('已壽終 · 點擊重生', 6)
         } else if (ev.type === 'injured') {
           vibe('strong')
-          this.showToast(`⚠️ ${ev.reason || '受傷了！請醫治'}`, 5)
+          vibedThisTick = true
+          this.showToast(`⚠️ ${ev.reason || '受傷了！請醫治'}`, 6)
         } else if (ev.type === 'mistake') {
           vibe('strong')
+          vibedThisTick = true
           this.showToast(`⚠️ 失誤：${ev.reason}`, 5)
         }
       }
     }
+
+    // Check active call alert edge + 60s repeat reminder (max 3 nudges per alert)
+    const alertInfo = getAlertInfo(pet, canJogress(st))
+    const alertKey = alertInfo.kind ? `${pet.speciesId}|${alertInfo.kind}` : ''
+    if (!alertKey) {
+      this.state.lastAlertKey = ''
+      this.state.alertVibeCount = 0
+    } else if (alertKey !== this.state.lastAlertKey) {
+      this.state.lastAlertKey = alertKey
+      this.state.lastAlertVibeMs = nowMs
+      this.state.alertVibeCount = 1
+      if (!vibedThisTick) {
+        vibe('notify')
+        this.showToast(`🔔 ${alertInfo.label}`, 6)
+      }
+    } else if (
+      this.state.alertVibeCount < 3 &&
+      nowMs - this.state.lastAlertVibeMs >= 60000
+    ) {
+      this.state.lastAlertVibeMs = nowMs
+      this.state.alertVibeCount += 1
+      if (!vibedThisTick) {
+        vibe('notify')
+        this.showToast(`🔔 ${alertInfo.label}`, 5)
+      }
+    }
+
     if (pet.speciesId !== this.state.lastPublishedSpeciesId || this.state.tickCounter % 10 === 0) {
       shouldSave = true
     }
@@ -488,9 +532,10 @@ Page({
       src: spriteSrc,
     })
 
-    // Alert badge (Call or Jogress ready)
-    const showAlert = !pet.isDead && (hasActiveCall(pet) || canJogress(st))
-    this.state.widgets.alertIcon.setProperty(prop.VISIBLE, showAlert)
+    // Alert badge (flashes when Call / Injury / Poop >= 4 / Jogress ready)
+    const alertInfo = getAlertInfo(pet, canJogress(st))
+    const showAlert = !pet.isDead && !!alertInfo.kind
+    this.state.widgets.alertIcon.setProperty(prop.VISIBLE, showAlert && this.state.frame === 0)
 
     // Left state icon (Freeze / Sick / Zzz)
     if (pet.isFrozen) {
@@ -539,6 +584,11 @@ Page({
       this.state.widgets.stageBottom.setProperty(prop.TEXT, '★ 可單機合體 Alter-S！往關卡頁')
     } else if (pet.isFrozen) {
       this.state.widgets.stageBottom.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 壽命與狀態暫停')
+    } else if (alertInfo.kind && alertInfo.kind !== 'jogress') {
+      this.state.widgets.stageBottom.setProperty(
+        prop.TEXT,
+        `🔔 ${alertInfo.label}  飽${pet.hunger}/4 筋${pet.strength}/4 誤${pet.careMistakes}`
+      )
     } else if (pet.stage === STAGE.EGG) {
       const remSec = Math.max(0, Math.ceil(((STAGE_EVO_MS[STAGE.EGG] || 8000) - (pet.stageElapsedMs || 0)) / 1000))
       this.state.widgets.stageBottom.setProperty(prop.TEXT, `Ver.${pet.version} 數碼蛋孵化倒數 ${remSec}s`)

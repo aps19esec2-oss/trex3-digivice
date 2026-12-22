@@ -241,6 +241,17 @@ export function hasActiveCall(pet) {
   return !!(pet.callHungerAtMs || pet.callStrengthAtMs || pet.callSleepAtMs);
 }
 
+export function getAlertInfo(pet, canJogressFlag = false) {
+  if (!pet || pet.isDead || pet.isFrozen) return { kind: '', label: '' };
+  if (pet.isInjured) return { kind: 'sick', label: '受傷快醫!' };
+  if (pet.callSleepAtMs && !pet.lightsOff) return { kind: 'sleep', label: '關燈睡覺!' };
+  if (pet.callHungerAtMs) return { kind: 'hunger', label: '肚餓快餵!' };
+  if (pet.callStrengthAtMs) return { kind: 'strength', label: '筋力歸零!' };
+  if ((pet.poopCount || 0) >= 4) return { kind: 'poop', label: `便便x${pet.poopCount}!` };
+  if (canJogressFlag) return { kind: 'jogress', label: '可合體Alter-S!' };
+  return { kind: '', label: '' };
+}
+
 // Wake a sleeping pet due to player interaction (counts as Sleep Disturbance, NOT Care Mistake)
 function disturbSleepIfNeeded(pet, nowMs) {
   if (pet.isSleeping) {
@@ -381,6 +392,7 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
         const nextId = pet.version === 2 ? 'punimon' : 'botamon';
         applyEvolution(state, nextId, cursor);
         events.push({ type: 'hatch', speciesId: nextId });
+        events.push({ type: 'call', kind: 'hunger', reason: '剛孵化肚餓！請餵食' });
       }
       continue;
     }
@@ -401,6 +413,7 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
       if (!pet.lightsOff && pet.sleepCallSentDateKey !== dk) {
         pet.callSleepAtMs = cursor;
         pet.sleepCallSentDateKey = dk;
+        events.push({ type: 'call', kind: 'sleep', reason: '要睡覺啦！請關燈' });
       }
     } else if (!shouldSleep && pet.isSleeping) {
       // Woke up at 08:00 — full 8h sleep restores full DP
@@ -434,11 +447,13 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
             pet.callHungerAtMs = cursor;
             pet.hungerMissedThisEmpty = false;
             if (!pet.emptySinceMs) pet.emptySinceMs = cursor;
+            events.push({ type: 'call', kind: 'hunger', reason: '肚餓了！請餵食' });
           }
         } else {
           // Empty hunger interval repeats call per DMC manual
           pet.callHungerAtMs = cursor;
           pet.hungerMissedThisEmpty = false;
+          events.push({ type: 'call', kind: 'hunger', reason: '依然肚餓！請快餵食' });
         }
       }
 
@@ -452,10 +467,12 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
             pet.callStrengthAtMs = cursor;
             pet.strengthMissedThisEmpty = false;
             if (!pet.emptySinceMs) pet.emptySinceMs = cursor;
+            events.push({ type: 'call', kind: 'strength', reason: '筋力歸零！請餵蛋白或訓練' });
           }
         } else {
           pet.callStrengthAtMs = cursor;
           pet.strengthMissedThisEmpty = false;
+          events.push({ type: 'call', kind: 'strength', reason: '筋力仍為零！請訓練' });
         }
       }
 
@@ -467,6 +484,9 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
           pet.poopProgressMs -= poopIntervalMs;
           if (pet.poopCount < 8) {
             pet.poopCount += 1;
+            if (pet.poopCount === 4 || pet.poopCount === 6) {
+              events.push({ type: 'call', kind: 'poop', reason: `大便 x${pet.poopCount}！請快沖水` });
+            }
             if (pet.poopCount >= 8) {
               injurePet(pet, cursor, activeRng);
               events.push({ type: 'injured', reason: '累積 8 坨大便' });
@@ -908,6 +928,8 @@ export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
   const pet = state.active;
   const sp = getSpecies(pet.speciesId);
   const cleared = pet.version === 2 ? state.quests.v2Cleared : state.quests.v1Cleared;
+  const jogReady = canJogress(state);
+  const alertInfo = getAlertInfo(pet, jogReady);
   return {
     version: pet.version,
     speciesId: pet.speciesId,
@@ -925,12 +947,14 @@ export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
     isFrozen: pet.isFrozen ? 1 : 0,
     isDead: pet.isDead ? 1 : 0,
     hasAlert: hasActiveCall(pet) || pet.isInjured || pet.poopCount >= 4 ? 1 : 0,
+    alertKind: alertInfo.kind,
+    alertLabel: alertInfo.label,
     winRate: getWinRatio(pet),
     zoneIndex: cleared,
     zoneName: `V${pet.version} A${Math.min(8, cleared + 1)}`,
     selectedBg: state.settings.selectedBg,
     timePhase: getTimeOfDayPhase(nowMs),
-    canJogress: canJogress(state) ? 1 : 0,
+    canJogress: jogReady ? 1 : 0,
     stageElapsedMs: pet.stageElapsedMs || 0,
     speedMultiplier: state.settings && state.settings.speedMultiplier === 2 ? 2 : 1,
   };

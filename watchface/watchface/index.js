@@ -1,5 +1,5 @@
 import { createWidget, widget, prop, align, text_style, event, show_level } from '@zos/ui'
-import { Time, Step, HeartRate, Battery } from '@zos/sensor'
+import { Time, Step, HeartRate, Battery, Vibrator, VIBRATOR_SCENE_SHORT_STRONG } from '@zos/sensor'
 import { launchApp } from '@zos/router'
 import { openSync, readSync, closeSync, O_RDONLY } from '@zos/fs'
 import {
@@ -125,6 +125,30 @@ function normalizeSnapshot(raw) {
       ? raw.zoneName
       : `V${version} A${Math.min(8, zoneIndex + 1)}`
   const updatedAtNum = Number(raw.updatedAt)
+  const isSick = toInt(raw.isSick, 0) ? 1 : 0
+  const isSleeping = toInt(raw.isSleeping, 0) ? 1 : 0
+  const isFrozen = toInt(raw.isFrozen, 0) ? 1 : 0
+  const isDead = toInt(raw.isDead, 0) ? 1 : 0
+  const hasAlert = toInt(raw.hasAlert, 0) ? 1 : 0
+  const poopCount = Math.max(0, toInt(raw.poopCount, 0))
+  const canJogress = toInt(raw.canJogress, 0) ? 1 : 0
+  let alertKind = typeof raw.alertKind === 'string' ? raw.alertKind : ''
+  let alertLabel = typeof raw.alertLabel === 'string' ? raw.alertLabel : ''
+  if (!alertKind && !isDead && !isFrozen) {
+    if (isSick) {
+      alertKind = 'sick'
+      alertLabel = '受傷快醫!'
+    } else if (hasAlert) {
+      alertKind = isSleeping ? 'sleep' : 'hunger'
+      alertLabel = isSleeping ? '關燈睡覺!' : '呼叫注意!'
+    } else if (poopCount >= 4) {
+      alertKind = 'poop'
+      alertLabel = `便便x${poopCount}!`
+    } else if (canJogress) {
+      alertKind = 'jogress'
+      alertLabel = '可合體Alter-S!'
+    }
+  }
   return {
     version,
     speciesId,
@@ -134,16 +158,18 @@ function normalizeSnapshot(raw) {
     strength: Math.max(0, toInt(raw.strength, 0)),
     dp: Math.max(0, toInt(raw.dp, 0)),
     maxDp: Math.max(0, toInt(raw.maxDp, 15)),
-    poopCount: Math.max(0, toInt(raw.poopCount, 0)),
-    isSick: toInt(raw.isSick, 0) ? 1 : 0,
-    isSleeping: toInt(raw.isSleeping, 0) ? 1 : 0,
-    isFrozen: toInt(raw.isFrozen, 0) ? 1 : 0,
-    isDead: toInt(raw.isDead, 0) ? 1 : 0,
-    hasAlert: toInt(raw.hasAlert, 0) ? 1 : 0,
+    poopCount,
+    isSick,
+    isSleeping,
+    isFrozen,
+    isDead,
+    hasAlert,
+    alertKind,
+    alertLabel,
     winRate: Math.max(0, Math.min(100, toInt(raw.winRate, 0))),
     zoneIndex,
     zoneName,
-    canJogress: toInt(raw.canJogress, 0) ? 1 : 0,
+    canJogress,
     stageElapsedMs: Math.max(0, toInt(raw.stageElapsedMs, 0)),
     speedMultiplier: toInt(raw.speedMultiplier, 1) === 2 ? 2 : 1,
     updatedAt: Number.isFinite(updatedAtNum) && updatedAtNum > 0 ? updatedAtNum : 0,
@@ -354,6 +380,13 @@ WatchFace({
     this.stepSensor = null
     this.hrSensor = null
     this.batterySensor = null
+    this.vibrator = null
+    this.vibeTimer = null
+    this.alertInitialized = false
+    this.lastAlertKey = ''
+    this.lastAlertVibeMs = 0
+    this.alertVibeCount = 0
+    this.lastEvoSpeciesId = ''
     this.animTimer = null
     this.resumeTimer1 = null
     this.resumeTimer2 = null
@@ -440,6 +473,7 @@ WatchFace({
     this.stepSensor = makeSensor(Step)
     this.hrSensor = makeSensor(HeartRate)
     this.batterySensor = makeSensor(Battery)
+    this.vibrator = makeSensor(Vibrator)
 
     // ===== NORMAL MODE BACKGROUND =====
     createWidget(widget.IMG, {
@@ -690,6 +724,7 @@ WatchFace({
         this.scheduleResumeRecheck()
       },
       pause_call: () => {
+        this.stopVibe()
         this.clearResumeTimers()
         this.stopAnim()
       },
@@ -997,6 +1032,8 @@ WatchFace({
           nextData.isFrozen,
           nextData.isDead,
           nextData.hasAlert,
+          nextData.alertKind,
+          nextData.alertLabel,
           nextData.winRate,
           nextData.zoneName,
           nextData.canJogress,
@@ -1042,16 +1079,9 @@ WatchFace({
       }
 
       if (this.syncData && this.syncData.speciesId) {
+        this.checkAlertVibration(this.syncData)
         if (this.syncData.isDead) {
           this.w.petPill.setProperty(prop.TEXT, `V${this.syncData.version} ✝ 數位生命已壽終`)
-          this.w.alertIcon.setProperty(prop.MORE, {
-            x: 352,
-            y: 168,
-            w: 32,
-            h: 32,
-            src: 'icons/sick_sm.png',
-          })
-          this.w.alertIcon.setProperty(prop.VISIBLE, true)
           this.w.poopIcon.setProperty(prop.VISIBLE, false)
           this.w.zoneText.setProperty(prop.TEXT, '點擊暴龍孵化新數碼蛋')
         } else {
@@ -1065,52 +1095,18 @@ WatchFace({
               : `V${this.syncData.version} ${this.syncData.nameZh}·${stageTxt} 飽${h}筋${s}`
           )
 
-          if (this.syncData.isFrozen) {
-            this.w.alertIcon.setProperty(prop.MORE, {
-              x: 352,
-              y: 168,
-              w: 32,
-              h: 32,
-              src: 'icons/freeze_sm.png',
-            })
-            this.w.alertIcon.setProperty(prop.VISIBLE, true)
-          } else if (this.syncData.isSick) {
-            this.w.alertIcon.setProperty(prop.MORE, {
-              x: 352,
-              y: 168,
-              w: 32,
-              h: 32,
-              src: 'icons/sick_sm.png',
-            })
-            this.w.alertIcon.setProperty(prop.VISIBLE, true)
-          } else if (this.syncData.isSleeping) {
-            this.w.alertIcon.setProperty(prop.MORE, {
-              x: 352,
-              y: 168,
-              w: 32,
-              h: 32,
-              src: 'icons/zzz_sm.png',
-            })
-            this.w.alertIcon.setProperty(prop.VISIBLE, true)
-          } else if (this.syncData.hasAlert || this.syncData.canJogress) {
-            this.w.alertIcon.setProperty(prop.MORE, {
-              x: 352,
-              y: 168,
-              w: 32,
-              h: 32,
-              src: 'icons/alert_sm.png',
-            })
-            this.w.alertIcon.setProperty(prop.VISIBLE, true)
-          } else {
-            this.w.alertIcon.setProperty(prop.VISIBLE, false)
-          }
-
           this.w.poopIcon.setProperty(prop.VISIBLE, this.syncData.poopCount > 0)
 
           if (this.syncData.canJogress) {
             this.w.zoneText.setProperty(prop.TEXT, '★ 可合體！Alter-S 啟動 ★')
           } else if (this.syncData.isFrozen) {
             this.w.zoneText.setProperty(prop.TEXT, '❄️ 冰箱冷凍中 · 點擊解凍')
+          } else if (this.syncData.alertKind && this.syncData.alertLabel) {
+            const dpTxt = this.syncData.maxDp > 0 ? `DP${this.syncData.dp}/${this.syncData.maxDp}` : ''
+            this.w.zoneText.setProperty(
+              prop.TEXT,
+              dpTxt ? `🔔 ${this.syncData.alertLabel} · ${dpTxt}` : `🔔 ${this.syncData.alertLabel}`
+            )
           } else if (this.syncData.stage === 0) {
             this.w.zoneText.setProperty(prop.TEXT, `數碼蛋孵化倒數 ${eggRemSec}s`)
           } else {
@@ -1121,6 +1117,7 @@ WatchFace({
             )
           }
         }
+        this.renderAlertBadge()
       } else {
         this.w.petPill.setProperty(prop.TEXT, `${fb.nameZh} · ${STAGE_LABEL[fb.stage]}`)
         this.w.alertIcon.setProperty(prop.VISIBLE, false)
@@ -1356,6 +1353,136 @@ WatchFace({
     }
   },
 
+  stopVibe() {
+    if (this.vibeTimer !== null) {
+      clearTimeout(this.vibeTimer)
+      this.vibeTimer = null
+    }
+    try {
+      if (this.vibrator && typeof this.vibrator.stop === 'function') {
+        this.vibrator.stop()
+      }
+    } catch (_e) {}
+  },
+
+  vibeNotify() {
+    if (this.isAodScene || !this.vibrator) return
+    try {
+      this.stopVibe()
+      // API 3.6+ (T-Rex 3 / T-Rex 3 Pro): hardware-timed Action[] avoids 4-pulse start({mode}) quirk
+      let types = null
+      try {
+        if (typeof this.vibrator.getType === 'function') {
+          types = this.vibrator.getType()
+        }
+      } catch (_e) {
+        types = null
+      }
+      if (types && types.CONTINUOUS !== undefined && types.PAUSE !== undefined) {
+        this.vibrator.start([
+          { type: types.CONTINUOUS, duration: 60 },
+          { type: types.PAUSE, duration: 110 },
+          { type: types.CONTINUOUS, duration: 60 },
+        ])
+        return
+      }
+      // Fallback (< API 3.6): setMode(mode) + start() (never start({ mode }))
+      const playOnce = () => {
+        try {
+          if (typeof this.vibrator.stop === 'function') this.vibrator.stop()
+        } catch (_e) {}
+        try {
+          if (typeof this.vibrator.setMode === 'function') {
+            this.vibrator.setMode(VIBRATOR_SCENE_SHORT_STRONG)
+          }
+          if (typeof this.vibrator.start === 'function') this.vibrator.start()
+        } catch (_e) {}
+      }
+      playOnce()
+      this.vibeTimer = setTimeout(() => {
+        this.vibeTimer = null
+        playOnce()
+      }, 180)
+    } catch (_e) {}
+  },
+
+  checkAlertVibration(data) {
+    if (this.isAodScene || !data || !data.speciesId) return
+    const nowMs = this.getNowMs()
+    const alertKey = data.isDead || data.isFrozen || !data.alertKind
+      ? ''
+      : `${data.speciesId}|${data.alertKind}`
+
+    if (!this.alertInitialized) {
+      this.alertInitialized = true
+      this.lastEvoSpeciesId = data.speciesId
+      this.lastAlertKey = alertKey
+      this.lastAlertVibeMs = alertKey ? nowMs : 0
+      this.alertVibeCount = 0
+      return
+    }
+
+    let shouldVibe = false
+    if (this.lastEvoSpeciesId && data.speciesId !== this.lastEvoSpeciesId) {
+      this.lastEvoSpeciesId = data.speciesId
+      shouldVibe = true
+    }
+
+    if (!alertKey) {
+      this.lastAlertKey = ''
+      this.alertVibeCount = 0
+    } else if (alertKey !== this.lastAlertKey) {
+      this.lastAlertKey = alertKey
+      this.lastAlertVibeMs = nowMs
+      this.alertVibeCount = 1
+      shouldVibe = true
+    } else if (this.alertVibeCount < 3 && nowMs - this.lastAlertVibeMs >= 60000) {
+      this.lastAlertVibeMs = nowMs
+      this.alertVibeCount += 1
+      shouldVibe = true
+    }
+
+    if (shouldVibe) {
+      this.vibeNotify()
+    }
+  },
+
+  renderAlertBadge() {
+    if (this.isAodScene || !this.w.alertIcon || !this.syncData) return
+    const d = this.syncData
+    const setIcon = (src, visible = true) => {
+      try {
+        if (visible) {
+          this.w.alertIcon.setProperty(prop.MORE, {
+            x: 352,
+            y: 168,
+            w: 32,
+            h: 32,
+            src,
+          })
+        }
+        this.w.alertIcon.setProperty(prop.VISIBLE, visible)
+      } catch (_e) {}
+    }
+
+    if (d.isDead) {
+      setIcon('icons/sick_sm.png', true)
+    } else if (d.isFrozen) {
+      setIcon('icons/freeze_sm.png', true)
+    } else if (d.isSick) {
+      setIcon('icons/sick_sm.png', this.frame === 0)
+    } else if (d.isSleeping && d.alertKind === 'sleep') {
+      // Alternate alert_sm and zzz_sm so sleep light-off call is never hidden behind zzz!
+      setIcon(this.frame === 0 ? 'icons/alert_sm.png' : 'icons/zzz_sm.png', true)
+    } else if (d.isSleeping) {
+      setIcon('icons/zzz_sm.png', true)
+    } else if (d.hasAlert || d.canJogress || (d.alertKind && d.alertKind !== '')) {
+      setIcon('icons/alert_sm.png', this.frame === 0)
+    } else {
+      setIcon('icons/alert_sm.png', false)
+    }
+  },
+
   renderPetFrame() {
     if (this.isAodScene || !this.w.petSprite) return
     const isStatic = !!(this.syncData && (this.syncData.isFrozen || this.syncData.isDead))
@@ -1406,6 +1533,7 @@ WatchFace({
         this.hopY = this.frame === 1 ? -6 : 0
       }
       this.renderPetFrame()
+      this.renderAlertBadge()
     }, 650)
   },
 
@@ -1443,6 +1571,7 @@ WatchFace({
   },
 
   onDestroy() {
+    this.stopVibe()
     this.clearResumeTimers()
     this.stopAnim()
     try {

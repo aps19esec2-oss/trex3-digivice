@@ -71,9 +71,11 @@ test('DMC attribute triangle (+5% / -5% / 0%)', () => {
 test('Egg hatches in 8s -> Botamon (V1) / Punimon (V2) -> Koromon / Tsunomon in 10m', () => {
   const t0 = new Date('2026-12-19T10:00:00Z').getTime();
   const s1 = createInitialState(1, t0);
-  tickTime(s1, t0 + 9000);
+  const evs = tickTime(s1, t0 + 9000);
   assert.equal(s1.active.speciesId, 'botamon');
   assert.equal(s1.active.hunger, 0); // Hungry on hatch!
+  assert.ok(evs.some((e) => e.type === 'call' && e.kind === 'hunger'));
+  assert.equal(getWatchfaceSnapshot(s1, t0 + 9000).alertKind, 'hunger');
   feedMeat(s1, t0 + 10000);
   tickTime(s1, t0 + 10000 + 10 * 60 * 1000);
   assert.equal(s1.active.speciesId, 'koromon');
