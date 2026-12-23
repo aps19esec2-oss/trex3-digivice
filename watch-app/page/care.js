@@ -203,12 +203,16 @@ Page({
       )
     } else if (p === 2) {
       const wr = getWinRatio(pet)
+      const off = (st.settings && Number(st.settings.sleepOffsetHours)) || 0
+      const bedH = (((sp.bedHour || 21) + off) % 24 + 24) % 24
+      const wakeH = ((8 + off) % 24 + 24) % 24
+      const offTag = off === 0 ? '' : ` (${off > 0 ? `+${off}` : off}h)`
       this.state.widgets.body.setProperty(
         prop.TEXT,
         `本階對戰 ${pet.stageBattles}場 (${pet.stageWins}勝)\n` +
         `本階勝率 ${wr}% · 總勝 ${pet.totalWins}場\n` +
         `失誤 M:${pet.careMistakes} · 睡擾 Z:${pet.sleepDisturbances}\n` +
-        `睡眠 ${sp.bedHour || 21}:00 - 08:00`
+        `睡眠 ${String(bedH).padStart(2, '0')}:00 - ${String(wakeH).padStart(2, '0')}:00${offTag}`
       )
     } else {
       const bk = st.backup

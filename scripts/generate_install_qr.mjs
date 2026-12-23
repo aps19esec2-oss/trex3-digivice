@@ -12,8 +12,8 @@ const baseUrl =
     ? 'https://aps19esec2-oss.github.io/trex3-digivice/packages'
     : 'https://raw.githubusercontent.com/aps19esec2-oss/trex3-digivice/main/docs/packages';
 
-const appHttps = `${baseUrl}/trex3-digivice-app-v12.zip`;
-const wfHttps = `${baseUrl}/trex3-digivice-watchface-v12.zip`;
+const appHttps = `${baseUrl}/trex3-digivice-app-v13.zip`;
+const wfHttps = `${baseUrl}/trex3-digivice-watchface-v13.zip`;
 const appZpkd1 = appHttps.replace(/^https:\/\//, 'zpkd1://');
 const wfZpkd1 = wfHttps.replace(/^https:\/\//, 'zpkd1://');
 
@@ -47,14 +47,14 @@ const wfDataUri = await QRCode.toDataURL(wfZpkd1, qrOpts);
 const appCompactUri = await QRCode.toDataURL(appZpkd1, compactQrOpts);
 const wfCompactUri = await QRCode.toDataURL(wfZpkd1, compactQrOpts);
 
-const appSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-app-v12.zip')).size;
-const wfSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-watchface-v12.zip')).size;
+const appSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-app-v13.zip')).size;
+const wfSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-watchface-v13.zip')).size;
 
 const fmtKB = (b) => `${(b / 1024).toFixed(1)} KB`;
 
 function buildHtml({ isArtifact }) {
   const headerAction = isArtifact
-    ? `<span class="text-xs font-mono px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">v2.0.9 DMC Ver.1&amp;2 • Preview Mode</span>`
+    ? `<span class="text-xs font-mono px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">v2.0.10 DMC Ver.1&amp;2 • Preview Mode</span>`
     : `<div class="flex flex-wrap gap-2"><a href="./gallery.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90">🖼️ 背景與怪獸圖庫</a><a href="./simulator.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">🎮 開啟 DMC Ver.1&amp;2 模擬器</a></div>`;
 
   const appImgTag = isArtifact
@@ -65,11 +65,11 @@ function buildHtml({ isArtifact }) {
     : `<img src="${wfDataUri}" alt="互動錶面 QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />`;
 
   const appDlTag = isArtifact
-    ? `<button onclick="downloadQr(APP_QR, 'trex3-digivice-app-v12-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</button>`
-    : `<a href="${appDataUri}" download="trex3-digivice-app-v12-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</a>`;
+    ? `<button onclick="downloadQr(APP_QR, 'trex3-digivice-app-v13-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</button>`
+    : `<a href="${appDataUri}" download="trex3-digivice-app-v13-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</a>`;
   const wfDlTag = isArtifact
-    ? `<button onclick="downloadQr(WF_QR, 'trex3-digivice-watchface-v12-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</button>`
-    : `<a href="${wfDataUri}" download="trex3-digivice-watchface-v12-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</a>`;
+    ? `<button onclick="downloadQr(WF_QR, 'trex3-digivice-watchface-v13-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</button>`
+    : `<a href="${wfDataUri}" download="trex3-digivice-watchface-v13-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</a>`;
 
   const artifactScript = isArtifact
     ? `
@@ -100,7 +100,7 @@ function buildHtml({ isArtifact }) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Amazfit T-Rex 3 暴龍機 DMC Ver.1 &amp; Ver.2 — 免登入 QR 安裝 (v2.0.9)</title>
+  <title>Amazfit T-Rex 3 暴龍機 DMC Ver.1 &amp; Ver.2 — 免登入 QR 安裝 (v2.0.10)</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
@@ -120,12 +120,12 @@ function buildHtml({ isArtifact }) {
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
         <div class="w-full flex items-center justify-between gap-2">
           <h2 class="text-base font-bold">1️⃣ DMC Ver.1&amp;2 手錶 App</h2>
-          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.9 • ID 2039801 • ${fmtKB(appSize)}</span>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.10 • ID 2039801 • ${fmtKB(appSize)}</span>
         </div>
         <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
           ${appImgTag}
         </div>
-        <p class="text-xs text-[var(--muted-foreground)] text-center">35 隻彩屏精靈・11 款背景（日/黃昏/夜）・全新彩機戰鬥演出・呼叫震動提醒</p>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">35 隻彩屏精靈・11 款背景・作息時差調整 (-4h~+4h)・呼叫震動提醒</p>
         <div class="w-full space-y-2 pt-1">
           <div class="flex items-center gap-2">
             <input readonly value="${appZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
@@ -139,12 +139,12 @@ function buildHtml({ isArtifact }) {
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
         <div class="w-full flex items-center justify-between gap-2">
           <h2 class="text-base font-bold">2️⃣ DMC 互動暴龍錶面</h2>
-          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.9 • ID 2039802 • ${fmtKB(wfSize)}</span>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.10 • ID 2039802 • ${fmtKB(wfSize)}</span>
         </div>
         <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
           ${wfImgTag}
         </div>
-        <p class="text-xs text-[var(--muted-foreground)] text-center">實時進化與育成・呼叫閃爍警示＋手錶震動提醒・步數/心率・AOD 2.38% OPR</p>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">實時進化與育成・同步作息偏移・呼叫閃爍警示＋手錶震動提醒・AOD 2.38% OPR</p>
         <div class="w-full space-y-2 pt-1">
           <div class="flex items-center gap-2">
             <input readonly value="${wfZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
@@ -164,7 +164,7 @@ function buildHtml({ isArtifact }) {
         <li><strong>建議直接用鏡頭對住電腦／另一部機螢幕掃描</strong>（直接掃描比從相簿選圖更穩定）。</li>
       </ol>
       <p class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]">
-        💡 <strong>v2.0.9 更新重點：</strong>① 修復呼叫警示事件：肚餓、筋力歸零、睡覺未關燈、剛孵化、便便達 4/6 坨都會即時發出 <strong>call 提示事件＋顯示原因文字</strong>；② 修復互動錶面睡覺時 <code class="font-mono">zzz</code> 蓋住關燈呼叫圖示嘅 bug，改為<strong>警示與 Zzz 交替閃爍</strong>；③ <strong>手錶 App 及互動錶面加入精準兩下震動提醒</strong>（新呼叫／進化即時震動，未處理每 60 秒提醒，最多 3 次省電，AOD 模式不震）；④ 修復「燈光 · 冰箱 · 備份」頁有備份時出現兩個「🔄 換出備份」按鈕，現合併為單一全寬按鈕並修正 UP/DOWN 游標循環。<strong>請同時掃描兩個 v2.0.9 QR 覆蓋安裝（切勿先刪舊 App，進度會自動保留）。</strong>
+        💡 <strong>v2.0.10 更新重點：</strong>新增<strong>可調較睡眠時間（作息時差偏移 -4h ~ +4h）</strong>！打開「圖鑑 → <strong>設定</strong>」，點擊 <strong>🌙 作息偏移</strong> 即可循環切換 <code class="font-mono">0h → +1h → +2h → +3h → +4h → -4h → -3h → -2h → -1h</code>，同步調整睡覺／起床時間（不影響手錶真時間與進化速度），並即時同步至狀態頁及互動暴龍錶面。<strong>請同時掃描兩個 v2.0.10 QR 覆蓋安裝（切勿先刪舊 App，進度會自動保留）。</strong>
       </p>
       <p class="text-xs text-[var(--muted-foreground)]">
         🔗 GitHub 專案：<a href="https://github.com/aps19esec2-oss/trex3-digivice" class="text-[var(--link)] underline">aps19esec2-oss/trex3-digivice</a>

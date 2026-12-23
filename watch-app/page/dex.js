@@ -167,14 +167,14 @@ Page({
     // Settings buttons (visible only in 'set' tab)
     this.state.widgets.speedBtn = createWidget(widget.BUTTON, {
       x: 78,
-      y: 128,
+      y: 122,
       w: 324,
-      h: 58,
+      h: 54,
       radius: 16,
       normal_color: 0x0284c7,
       press_color: 0x38bdf8,
       color: 0xffffff,
-      text_size: 21,
+      text_size: 20,
       text: '育成速度: 1x 原速',
       click_func: () => {
         const s = getAppState()
@@ -188,14 +188,14 @@ Page({
 
     this.state.widgets.stepDpBtn = createWidget(widget.BUTTON, {
       x: 78,
-      y: 198,
+      y: 184,
       w: 324,
-      h: 58,
+      h: 54,
       radius: 16,
       normal_color: 0x0f766e,
       press_color: 0x14b8a6,
       color: 0xffffff,
-      text_size: 21,
+      text_size: 20,
       text: '步數回 DP (+2/千步): 開',
       click_func: () => {
         const s = getAppState()
@@ -207,11 +207,37 @@ Page({
     })
     this.state.widgets.stepDpBtn.setProperty(prop.VISIBLE, false)
 
+    this.state.widgets.sleepBtn = createWidget(widget.BUTTON, {
+      x: 78,
+      y: 246,
+      w: 324,
+      h: 58,
+      radius: 16,
+      normal_color: 0x4338ca,
+      press_color: 0x6366f1,
+      color: 0xffffff,
+      text_size: 19,
+      text: '🌙 作息偏移：0h',
+      click_func: () => {
+        const s = getAppState()
+        const order = [0, 1, 2, 3, 4, -4, -3, -2, -1]
+        const cur = Number.isFinite(Number(s.settings.sleepOffsetHours))
+          ? Math.round(Number(s.settings.sleepOffsetHours))
+          : 0
+        const idx = order.indexOf(cur)
+        s.settings.sleepOffsetHours = order[(idx + 1) % order.length]
+        saveState(s)
+        vibe('light')
+        this.render()
+      },
+    })
+    this.state.widgets.sleepBtn.setProperty(prop.VISIBLE, false)
+
     this.state.widgets.newV1Btn = createWidget(widget.BUTTON, {
       x: 78,
-      y: 268,
+      y: 314,
       w: 156,
-      h: 56,
+      h: 54,
       radius: 16,
       normal_color: 0x991b1b,
       press_color: 0xef4444,
@@ -230,9 +256,9 @@ Page({
 
     this.state.widgets.newV2Btn = createWidget(widget.BUTTON, {
       x: 246,
-      y: 268,
+      y: 314,
       w: 156,
-      h: 56,
+      h: 54,
       radius: 16,
       normal_color: 0x1e40af,
       press_color: 0x3b82f6,
@@ -368,6 +394,7 @@ Page({
 
     this.state.widgets.speedBtn.setProperty(prop.VISIBLE, isSet)
     this.state.widgets.stepDpBtn.setProperty(prop.VISIBLE, isSet)
+    this.state.widgets.sleepBtn.setProperty(prop.VISIBLE, isSet)
     this.state.widgets.newV1Btn.setProperty(prop.VISIBLE, isSet)
     this.state.widgets.newV2Btn.setProperty(prop.VISIBLE, isSet)
 
@@ -433,6 +460,14 @@ Page({
         active ? '✅ 使用中' : unlocked ? '套用此背景' : '🔒 尚未解鎖'
       )
     } else {
+      const petSp = getSpecies(st.active.speciesId)
+      const off = Number.isFinite(Number(st.settings.sleepOffsetHours))
+        ? Math.round(Number(st.settings.sleepOffsetHours))
+        : 0
+      const baseBed = petSp && petSp.bedHour < 24 ? petSp.bedHour : 21
+      const bedH = (((baseBed + off) % 24) + 24) % 24
+      const wakeH = (((8 + off) % 24) + 24) % 24
+      const offStr = off === 0 ? '0h (原版)' : `${off > 0 ? `+${off}` : off}h`
       this.state.widgets.header.setProperty(prop.TEXT, 'DMC Ver.1 & Ver.2 設定')
       this.state.widgets.speedBtn.setProperty(
         prop.TEXT,
@@ -441,6 +476,10 @@ Page({
       this.state.widgets.stepDpBtn.setProperty(
         prop.TEXT,
         st.settings.stepDpEnabled ? '👟 步數回 DP (+2/千步)：開' : '👟 步數回 DP：關 (純原版)'
+      )
+      this.state.widgets.sleepBtn.setProperty(
+        prop.TEXT,
+        `🌙 作息 ${offStr} · ${String(bedH).padStart(2, '0')}:00-${String(wakeH).padStart(2, '0')}:00`
       )
     }
   },

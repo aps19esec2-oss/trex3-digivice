@@ -285,6 +285,10 @@ function buildLiveSyncPayload(state, nowMs) {
       speedMultiplier: state.settings && state.settings.speedMultiplier === 2 ? 2 : 1,
       stepDpEnabled: !(state.settings && state.settings.stepDpEnabled === false),
       selectedBg: (state.settings && state.settings.selectedBg) || 'grasslands',
+      sleepOffsetHours:
+        state.settings && Number.isFinite(Number(state.settings.sleepOffsetHours))
+          ? Math.max(-4, Math.min(4, Math.round(Number(state.settings.sleepOffsetHours))))
+          : 0,
     },
     quests: {
       v1Cleared: (state.quests && state.quests.v1Cleared) || 0,

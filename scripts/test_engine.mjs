@@ -30,6 +30,8 @@ import {
   rebirth,
   syncWatchSteps,
   getWatchfaceSnapshot,
+  getSleepWindow,
+  isScheduledSleepHour,
 } from '../shared/engine.js';
 
 let passed = 0;
@@ -265,6 +267,25 @@ test('Rebirth inherits Traited Egg & preserves Dex/Quests', () => {
   assert.equal(s.active.traitedEgg, true);
   assert.equal(s.quests.v1Cleared, 4);
   assert.ok(s.meta.discovered.includes('metalgreymon_vi'));
+});
+
+test('Sleep offset (-4h ~ +4h) shifts bed/wake schedule safely across midnight', () => {
+  const sp = SPECIES.agumon; // bedHour: 20, wake: 8
+  assert.deepEqual(getSleepWindow(sp, 0), { offset: 0, bedHour: 20, wakeHour: 8 });
+  assert.deepEqual(getSleepWindow(sp, 4), { offset: 4, bedHour: 0, wakeHour: 12 });
+  assert.deepEqual(getSleepWindow(sp, -4), { offset: -4, bedHour: 16, wakeHour: 4 });
+  assert.deepEqual(getSleepWindow(sp, 9), { offset: 4, bedHour: 0, wakeHour: 12 });
+
+  const localTime = (hr) => new Date(2026, 11, 22, hr, 0, 0).getTime();
+  assert.equal(isScheduledSleepHour(sp, localTime(23), 4), false);
+  assert.equal(isScheduledSleepHour(sp, localTime(0), 4), true);
+  assert.equal(isScheduledSleepHour(sp, localTime(11), 4), true);
+  assert.equal(isScheduledSleepHour(sp, localTime(12), 4), false);
+
+  assert.equal(isScheduledSleepHour(sp, localTime(15), -4), false);
+  assert.equal(isScheduledSleepHour(sp, localTime(16), -4), true);
+  assert.equal(isScheduledSleepHour(sp, localTime(3), -4), true);
+  assert.equal(isScheduledSleepHour(sp, localTime(4), -4), false);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

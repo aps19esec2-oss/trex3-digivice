@@ -132,6 +132,7 @@ export function createInitialState(version = 1, nowMs = Date.now()) {
       speedMultiplier: 1,   // 1 = Authentic DMC timers; 2 = 2x watch pace
       stepDpEnabled: true,  // +2 DP per 1,000 real watch steps
       selectedBg: version === 2 ? 'desert' : 'grasslands',
+      sleepOffsetHours: 0,  // -4..+4 hours shift for sleep/wake schedule
     },
     quests: {
       v1Cleared: 0, // 0..8
@@ -165,6 +166,8 @@ export function hydrateState(raw, nowMs = Date.now()) {
     quests: { ...base.quests, ...(raw.quests || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
+  const rawOff = Number(state.settings.sleepOffsetHours);
+  state.settings.sleepOffsetHours = Number.isFinite(rawOff) ? clamp(Math.round(rawOff), -4, 4) : 0;
   if (!SPECIES[state.active.speciesId]) {
     state.active.speciesId = state.active.version === 2 ? 'egg_v2' : 'egg_v1';
   }
@@ -230,10 +233,25 @@ export function getEffectivePower(pet) {
   return pw;
 }
 
-export function isScheduledSleepHour(species, nowMs) {
+export function getSleepWindow(species, sleepOffsetHours = 0) {
+  const off = Number.isFinite(Number(sleepOffsetHours))
+    ? clamp(Math.round(Number(sleepOffsetHours)), -4, 4)
+    : 0;
+  const baseBed = species && species.bedHour < 24 ? species.bedHour : 21;
+  return {
+    offset: off,
+    bedHour: ((baseBed + off) % 24 + 24) % 24,
+    wakeHour: ((8 + off) % 24 + 24) % 24,
+  };
+}
+
+export function isScheduledSleepHour(species, nowMs, sleepOffsetHours = 0) {
   if (!species || species.bedHour >= 24) return false;
-  const hr = new Date(nowMs).getHours();
-  // All Digimon wake up at 08:00 AM
+  const off = Number.isFinite(Number(sleepOffsetHours))
+    ? clamp(Math.round(Number(sleepOffsetHours)), -4, 4)
+    : 0;
+  const hr = ((new Date(nowMs).getHours() - off) % 24 + 24) % 24;
+  // All Digimon wake up at shifted 08:00 AM
   return hr >= species.bedHour || hr < 8;
 }
 
@@ -405,7 +423,8 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
     }
 
     // 3. Sleep & Wake cycle
-    const shouldSleep = isScheduledSleepHour(sp, cursor) && cursor >= (pet.disturbedUntilMs || 0);
+    const sleepOffset = (state.settings && Number(state.settings.sleepOffsetHours)) || 0;
+    const shouldSleep = isScheduledSleepHour(sp, cursor, sleepOffset) && cursor >= (pet.disturbedUntilMs || 0);
     if (shouldSleep && !pet.isSleeping) {
       pet.isSleeping = true;
       pet.sleepStartedMs = cursor;
