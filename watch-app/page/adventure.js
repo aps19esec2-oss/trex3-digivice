@@ -92,6 +92,7 @@ Page({
       y: 126,
       w: 96,
       h: 96,
+      auto_scale: true,
       src: 'sprites/greymon_0.png',
     })
 
@@ -326,6 +327,7 @@ Page({
       y: 126,
       w: 96,
       h: 96,
+      auto_scale: true,
       src: `sprites/${boss.enemyId}_0.png`,
     })
 

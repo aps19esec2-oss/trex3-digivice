@@ -582,12 +582,13 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
-    // ===== CENTER WALKING DIGIMON (enlarged 144x144 HD-retro pixel art) =====
+    // ===== CENTER WALKING DIGIMON (enlarged 144x144 HD 48x48 pixel art) =====
     this.w.petSprite = createWidget(widget.IMG, {
       x: PET_BASE_X,
       y: PET_BASE_Y,
       w: 144,
       h: 144,
+      auto_scale: true,
       src: 'sprites/greymon_0.png',
       show_level: show_level.ONLY_NORMAL,
     })
@@ -1493,6 +1494,7 @@ WatchFace({
         y: PET_BASE_Y + this.hopY,
         w: 144,
         h: 144,
+        auto_scale: true,
         src: `sprites/${this.activeSpeciesId}_${f}.png`,
       })
     } catch (_e) {}

@@ -91,6 +91,7 @@ Page({
       y: 112,
       w: 128,
       h: 128,
+      auto_scale: true,
       src: `sprites/${st.active.speciesId}_0.png`,
     })
 
@@ -206,6 +207,7 @@ Page({
       y: 112,
       w: 128,
       h: 128,
+      auto_scale: true,
       src: `sprites/${st.active.speciesId}_0.png`,
     })
   },
@@ -226,6 +228,7 @@ Page({
       y: 112,
       w: 128,
       h: 128,
+      auto_scale: true,
       src: `sprites/${st.active.speciesId}_${idx % 2 === 0 ? 1 : 0}.png`,
     })
 
@@ -280,6 +283,7 @@ Page({
       y: 84,
       w: 128,
       h: 128,
+      auto_scale: true,
       src: `sprites/${st.active.speciesId}_0.png`,
     })
 
@@ -452,6 +456,7 @@ Page({
       y: 84,
       w: 128,
       h: 128,
+      auto_scale: true,
       src: `sprites/${st.active.speciesId}_1.png`,
     })
     this.state.widgets.v2Log.setProperty(prop.TEXT, res.msg)

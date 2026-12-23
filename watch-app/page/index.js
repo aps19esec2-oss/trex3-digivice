@@ -167,12 +167,13 @@ Page({
       text: '',
     })
 
-    // Center animated pet sprite (enlarged 144x144 HD-retro pixel art)
+    // Center animated pet sprite (enlarged 144x144 HD 48x48 pixel art)
     this.state.widgets.petSprite = createWidget(widget.IMG, {
       x: 168,
-      y: 168,
+      y: 164,
       w: 144,
       h: 144,
+      auto_scale: true,
       src: `sprites/${appState.active.speciesId}_0.png`,
     })
     this.state.widgets.petSprite.addEventListener(event.CLICK_DOWN, () => {
@@ -228,7 +229,7 @@ Page({
     // Stage bottom status strip
     this.state.widgets.stageBottom = createWidget(widget.TEXT, {
       x: 72,
-      y: 308,
+      y: 310,
       w: 336,
       h: 24,
       color: 0xf8fafc,
@@ -526,9 +527,10 @@ Page({
       : `sprites/${pet.speciesId}_${pet.isFrozen ? 0 : this.state.frame}.png`
     this.state.widgets.petSprite.setProperty(prop.MORE, {
       x: 168 + this.state.paceOffset,
-      y: 168,
+      y: 164,
       w: 144,
       h: 144,
+      auto_scale: true,
       src: spriteSrc,
     })
 

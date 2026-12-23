@@ -246,6 +246,7 @@ Page({
       y: SPRITE_Y,
       w: SPRITE_SIZE,
       h: SPRITE_SIZE,
+      auto_scale: true,
       src: 'sprites/greymon_0.png',
     })
     this.state.widgets.eSprite = createWidget(widget.IMG, {
@@ -253,6 +254,7 @@ Page({
       y: SPRITE_Y,
       w: SPRITE_SIZE,
       h: SPRITE_SIZE,
+      auto_scale: true,
       src: 'sprites/devimon_0.png',
     })
 
@@ -421,6 +423,7 @@ Page({
         y,
         w: SPRITE_SIZE,
         h: SPRITE_SIZE,
+        auto_scale: true,
         src: `sprites/${id}_${frame}.png`,
       })
     }

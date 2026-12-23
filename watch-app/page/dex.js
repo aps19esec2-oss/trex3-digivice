@@ -114,12 +114,13 @@ Page({
       click_func: () => this.stepItem(1),
     })
 
-    // Dex sprite preview
+    // Dex sprite preview (120x120 scaled cleanly from 144x144 HD pixel art)
     this.state.widgets.dexSprite = createWidget(widget.IMG, {
-      x: 184,
-      y: 122,
-      w: 112,
-      h: 112,
+      x: 180,
+      y: 118,
+      w: 120,
+      h: 120,
+      auto_scale: true,
       src: 'sprites/greymon_0.png',
     })
 
@@ -408,11 +409,12 @@ Page({
         `#${this.state.dexIdx + 1}/35 · ${verTag} · ${STAGE_NAMES[sp.stage]}`
       )
       this.state.widgets.dexSprite.setProperty(prop.MORE, {
-        x: 184,
-        y: 122,
-        w: 112,
-        h: 112,
-        src: unlocked ? `sprites/${id}_0.png` : 'icons/icon_dex.png',
+        x: 180,
+        y: 118,
+        w: 120,
+        h: 120,
+        auto_scale: true,
+        src: unlocked ? `sprites/${id}_0.png` : `sprites_sil/${id}.png`,
       })
       if (unlocked) {
         this.state.widgets.infoText.setProperty(

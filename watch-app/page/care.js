@@ -81,6 +81,7 @@ Page({
       y: 84,
       w: 88,
       h: 88,
+      auto_scale: true,
       src: 'sprites/greymon_0.png',
     })
 
@@ -173,6 +174,7 @@ Page({
       y: 84,
       w: 88,
       h: 88,
+      auto_scale: true,
       src: `sprites/${pet.speciesId}_0.png`,
     })
 
