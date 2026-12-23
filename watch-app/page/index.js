@@ -29,14 +29,14 @@ import { getSpecies, STAGE, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../uti
 import { resolveBgAsset } from '../utils/quests'
 
 const ACTIONS = [
-  { id: 'status', label: '狀態', icon: 'icons/icon_status.png', x: 102, y: 92 },
-  { id: 'feed', label: '餵食', icon: 'icons/icon_feed.png', x: 174, y: 78 },
-  { id: 'train', label: '訓練', icon: 'icons/icon_train.png', x: 258, y: 78 },
-  { id: 'adventure', label: '關卡', icon: 'icons/icon_battle.png', x: 330, y: 92 },
-  { id: 'clean', label: '沖水', icon: 'icons/icon_clean.png', x: 102, y: 344 },
-  { id: 'lights', label: '燈凍備', icon: 'icons/icon_light.png', x: 174, y: 358 },
-  { id: 'heal', label: '醫治', icon: 'icons/icon_heal.png', x: 258, y: 358 },
-  { id: 'dex', label: '圖鑑', icon: 'icons/icon_dex.png', x: 330, y: 344 },
+  { id: 'status', label: '狀態', icon: 'icons/icon_status.png', x: 92, y: 84 },
+  { id: 'feed', label: '餵食', icon: 'icons/icon_feed.png', x: 170, y: 74 },
+  { id: 'train', label: '訓練', icon: 'icons/icon_train.png', x: 262, y: 74 },
+  { id: 'adventure', label: '關卡', icon: 'icons/icon_battle.png', x: 340, y: 84 },
+  { id: 'clean', label: '沖水', icon: 'icons/icon_clean.png', x: 92, y: 348 },
+  { id: 'lights', label: '燈凍備', icon: 'icons/icon_light.png', x: 170, y: 358 },
+  { id: 'heal', label: '醫治', icon: 'icons/icon_heal.png', x: 262, y: 358 },
+  { id: 'dex', label: '圖鑑', icon: 'icons/icon_dex.png', x: 340, y: 348 },
 ]
 
 Page({
@@ -78,22 +78,22 @@ Page({
       src: 'bg_app.png',
     })
 
-    // Stage dynamic DMC background (300x176 inside central stage box [90,146,300,176])
+    // Stage dynamic DMC background (enlarged 356x196 inside [62,140,356,196])
     this.state.widgets.stageBg = createWidget(widget.IMG, {
-      x: 90,
-      y: 146,
-      w: 300,
-      h: 176,
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
       src: resolveBgAsset(appState.settings.selectedBg || 'grasslands', Date.now()),
     })
 
     // Dark tint overlay when lights off or sleeping
     this.state.widgets.darkOverlay = createWidget(widget.FILL_RECT, {
-      x: 90,
-      y: 146,
-      w: 300,
-      h: 176,
-      radius: 12,
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 16,
       color: 0x050914,
       alpha: 185,
     })
@@ -101,11 +101,11 @@ Page({
 
     // Frost tint overlay when Cold Mode frozen
     this.state.widgets.frostOverlay = createWidget(widget.FILL_RECT, {
-      x: 90,
-      y: 146,
-      w: 300,
-      h: 176,
-      radius: 12,
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 16,
       color: 0x1e3a8a,
       alpha: 120,
     })
@@ -114,7 +114,7 @@ Page({
     // Top HUD: clock + version + DP + steps
     this.state.widgets.hudTop = createWidget(widget.TEXT, {
       x: 90,
-      y: 34,
+      y: 32,
       w: 300,
       h: 28,
       color: 0x94a3b8,
@@ -155,9 +155,9 @@ Page({
 
     // Center pet name & stage badge inside stage top
     this.state.widgets.nameText = createWidget(widget.TEXT, {
-      x: 94,
-      y: 148,
-      w: 292,
+      x: 72,
+      y: 144,
+      w: 336,
       h: 26,
       color: 0xfde047,
       text_size: 20,
@@ -167,12 +167,12 @@ Page({
       text: '',
     })
 
-    // Center animated pet sprite (128x128)
+    // Center animated pet sprite (enlarged 144x144 HD-retro pixel art)
     this.state.widgets.petSprite = createWidget(widget.IMG, {
-      x: 176,
-      y: 172,
-      w: 128,
-      h: 128,
+      x: 168,
+      y: 168,
+      w: 144,
+      h: 144,
       src: `sprites/${appState.active.speciesId}_0.png`,
     })
     this.state.widgets.petSprite.addEventListener(event.CLICK_DOWN, () => {
@@ -185,10 +185,10 @@ Page({
       }
     })
 
-    // Status icon overlays inside stage
+    // Status icon overlays inside stage outer corners
     this.state.widgets.alertIcon = createWidget(widget.IMG, {
-      x: 342,
-      y: 174,
+      x: 372,
+      y: 170,
       w: 36,
       h: 36,
       src: 'icons/alert.png',
@@ -196,8 +196,8 @@ Page({
     this.state.widgets.alertIcon.setProperty(prop.VISIBLE, false)
 
     this.state.widgets.stateIcon = createWidget(widget.IMG, {
-      x: 102,
-      y: 174,
+      x: 72,
+      y: 170,
       w: 36,
       h: 36,
       src: 'icons/zzz.png',
@@ -205,8 +205,8 @@ Page({
     this.state.widgets.stateIcon.setProperty(prop.VISIBLE, false)
 
     this.state.widgets.poopIcon = createWidget(widget.IMG, {
-      x: 342,
-      y: 254,
+      x: 372,
+      y: 268,
       w: 36,
       h: 36,
       src: 'icons/poop.png',
@@ -214,8 +214,8 @@ Page({
     this.state.widgets.poopIcon.setProperty(prop.VISIBLE, false)
 
     this.state.widgets.poopCountText = createWidget(widget.TEXT, {
-      x: 332,
-      y: 230,
+      x: 362,
+      y: 244,
       w: 52,
       h: 22,
       color: 0xfbbf24,
@@ -227,9 +227,9 @@ Page({
 
     // Stage bottom status strip
     this.state.widgets.stageBottom = createWidget(widget.TEXT, {
-      x: 94,
-      y: 294,
-      w: 292,
+      x: 72,
+      y: 308,
+      w: 336,
       h: 24,
       color: 0xf8fafc,
       text_size: 17,
@@ -482,10 +482,10 @@ Page({
     // Stage background
     const bgId = (st.settings && st.settings.selectedBg) || 'grasslands'
     this.state.widgets.stageBg.setProperty(prop.MORE, {
-      x: 90,
-      y: 146,
-      w: 300,
-      h: 176,
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
       src: resolveBgAsset(bgId, Date.now()),
     })
 
@@ -520,15 +520,15 @@ Page({
       )
     }
 
-    // Pet sprite
+    // Pet sprite (144x144)
     const spriteSrc = pet.isDead
       ? 'icons/sick.png'
       : `sprites/${pet.speciesId}_${pet.isFrozen ? 0 : this.state.frame}.png`
     this.state.widgets.petSprite.setProperty(prop.MORE, {
-      x: 176 + this.state.paceOffset,
-      y: 172,
-      w: 128,
-      h: 128,
+      x: 168 + this.state.paceOffset,
+      y: 168,
+      w: 144,
+      h: 144,
       src: spriteSrc,
     })
 
@@ -540,8 +540,8 @@ Page({
     // Left state icon (Freeze / Sick / Zzz)
     if (pet.isFrozen) {
       this.state.widgets.stateIcon.setProperty(prop.MORE, {
-        x: 102,
-        y: 174,
+        x: 72,
+        y: 170,
         w: 36,
         h: 36,
         src: 'icons/freeze.png',
@@ -549,8 +549,8 @@ Page({
       this.state.widgets.stateIcon.setProperty(prop.VISIBLE, true)
     } else if (pet.isInjured) {
       this.state.widgets.stateIcon.setProperty(prop.MORE, {
-        x: 102,
-        y: 174,
+        x: 72,
+        y: 170,
         w: 36,
         h: 36,
         src: 'icons/sick.png',
@@ -558,8 +558,8 @@ Page({
       this.state.widgets.stateIcon.setProperty(prop.VISIBLE, true)
     } else if (pet.isSleeping) {
       this.state.widgets.stateIcon.setProperty(prop.MORE, {
-        x: 102,
-        y: 174,
+        x: 72,
+        y: 170,
         w: 36,
         h: 36,
         src: 'icons/zzz.png',

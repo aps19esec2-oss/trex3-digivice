@@ -352,11 +352,11 @@ const DIGIT_GAP = 4
 const CLOCK_Y = 74
 const SCREEN_W = 480
 
-// Digimon stage center & walking bounds inside [84, 160, 396, 322]
-const PET_BASE_X = 176
-const PET_BASE_Y = 170
-const PET_PACE_MAX = 64
-const PET_PACE_STEP = 16
+// Digimon stage center & walking bounds inside enlarged [60, 156, 420, 344]
+const PET_BASE_X = 168
+const PET_BASE_Y = 176
+const PET_PACE_MAX = 72
+const PET_PACE_STEP = 18
 
 const STAGE_LABEL = ['蛋', '幼I', '幼II', '成長', '成熟', '完全', '究極', '超究']
 const WEEK_ZH = ['', '一', '二', '三', '四', '五', '六', '日']
@@ -582,12 +582,12 @@ WatchFace({
       show_level: show_level.ONLY_NORMAL,
     })
 
-    // ===== CENTER WALKING DIGIMON =====
+    // ===== CENTER WALKING DIGIMON (enlarged 144x144 HD-retro pixel art) =====
     this.w.petSprite = createWidget(widget.IMG, {
       x: PET_BASE_X,
       y: PET_BASE_Y,
-      w: 128,
-      h: 128,
+      w: 144,
+      h: 144,
       src: 'sprites/greymon_0.png',
       show_level: show_level.ONLY_NORMAL,
     })
@@ -595,17 +595,17 @@ WatchFace({
     // Low-OPR outline silhouette for AOD
     this.w.petAod = createWidget(widget.IMG, {
       x: 192,
-      y: 186,
+      y: 194,
       w: 96,
       h: 96,
       src: 'aod/greymon.png',
       show_level: AOD_SL,
     })
 
-    // Status icons (freeze / sick / zzz / alert / poop) inside wide stage
+    // Status icons (freeze / sick / zzz / alert / poop) inside enlarged wide stage
     this.w.alertIcon = createWidget(widget.IMG, {
-      x: 352,
-      y: 168,
+      x: 376,
+      y: 164,
       w: 32,
       h: 32,
       src: 'icons/alert_sm.png',
@@ -614,8 +614,8 @@ WatchFace({
     this.w.alertIcon.setProperty(prop.VISIBLE, false)
 
     this.w.poopIcon = createWidget(widget.IMG, {
-      x: 96,
-      y: 276,
+      x: 74,
+      y: 298,
       w: 32,
       h: 32,
       src: 'icons/poop_sm.png',
@@ -1454,8 +1454,8 @@ WatchFace({
       try {
         if (visible) {
           this.w.alertIcon.setProperty(prop.MORE, {
-            x: 352,
-            y: 168,
+            x: 376,
+            y: 164,
             w: 32,
             h: 32,
             src,
@@ -1491,8 +1491,8 @@ WatchFace({
       this.w.petSprite.setProperty(prop.MORE, {
         x: PET_BASE_X + this.paceX,
         y: PET_BASE_Y + this.hopY,
-        w: 128,
-        h: 128,
+        w: 144,
+        h: 144,
         src: `sprites/${this.activeSpeciesId}_${f}.png`,
       })
     } catch (_e) {}
