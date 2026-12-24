@@ -12,8 +12,8 @@ const baseUrl =
     ? 'https://aps19esec2-oss.github.io/trex3-digivice/packages'
     : 'https://raw.githubusercontent.com/aps19esec2-oss/trex3-digivice/main/docs/packages';
 
-const appHttps = `${baseUrl}/trex3-digivice-app-v15.zip`;
-const wfHttps = `${baseUrl}/trex3-digivice-watchface-v15.zip`;
+const appHttps = `${baseUrl}/trex3-digivice-app-v16.zip`;
+const wfHttps = `${baseUrl}/trex3-digivice-watchface-v16.zip`;
 const appZpkd1 = appHttps.replace(/^https:\/\//, 'zpkd1://');
 const wfZpkd1 = wfHttps.replace(/^https:\/\//, 'zpkd1://');
 
@@ -47,14 +47,14 @@ const wfDataUri = await QRCode.toDataURL(wfZpkd1, qrOpts);
 const appCompactUri = await QRCode.toDataURL(appZpkd1, compactQrOpts);
 const wfCompactUri = await QRCode.toDataURL(wfZpkd1, compactQrOpts);
 
-const appSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-app-v15.zip')).size;
-const wfSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-watchface-v15.zip')).size;
+const appSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-app-v16.zip')).size;
+const wfSize = fs.statSync(path.join(root, 'docs', 'packages', 'trex3-digivice-watchface-v16.zip')).size;
 
 const fmtKB = (b) => `${(b / 1024).toFixed(1)} KB`;
 
 function buildHtml({ isArtifact }) {
   const headerAction = isArtifact
-    ? `<span class="text-xs font-mono px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">v2.0.12 DMC Ver.1&amp;2 • Preview Mode</span>`
+    ? `<span class="text-xs font-mono px-3 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">v2.0.13 DMC Ver.1&amp;2 • Preview Mode</span>`
     : `<div class="flex flex-wrap gap-2"><a href="./gallery.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90">🖼️ 背景與怪獸圖庫</a><a href="./simulator.html" class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">🎮 開啟 DMC Ver.1&amp;2 模擬器</a></div>`;
 
   const appImgTag = isArtifact
@@ -65,11 +65,11 @@ function buildHtml({ isArtifact }) {
     : `<img src="${wfDataUri}" alt="互動錶面 QR Code" class="w-56 h-56 sm:w-64 sm:h-64 block" style="image-rendering:pixelated;" />`;
 
   const appDlTag = isArtifact
-    ? `<button onclick="downloadQr(APP_QR, 'trex3-digivice-app-v15-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</button>`
-    : `<a href="${appDataUri}" download="trex3-digivice-app-v15-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</a>`;
+    ? `<button onclick="downloadQr(APP_QR, 'trex3-digivice-app-v16-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</button>`
+    : `<a href="${appDataUri}" download="trex3-digivice-app-v16-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載 App QR 圖片</a>`;
   const wfDlTag = isArtifact
-    ? `<button onclick="downloadQr(WF_QR, 'trex3-digivice-watchface-v15-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</button>`
-    : `<a href="${wfDataUri}" download="trex3-digivice-watchface-v15-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</a>`;
+    ? `<button onclick="downloadQr(WF_QR, 'trex3-digivice-watchface-v16-qr.png')" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</button>`
+    : `<a href="${wfDataUri}" download="trex3-digivice-watchface-v16-qr.png" class="block w-full text-center text-xs font-bold py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">⬇ 下載錶面 QR 圖片</a>`;
 
   const artifactScript = isArtifact
     ? `
@@ -100,7 +100,7 @@ function buildHtml({ isArtifact }) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Amazfit T-Rex 3 暴龍機 DMC Ver.1 &amp; Ver.2 — 免登入 QR 安裝 (v2.0.12)</title>
+  <title>Amazfit T-Rex 3 暴龍機 DMC Ver.1 &amp; Ver.2 — 免登入 QR 安裝 (v2.0.13)</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
@@ -120,12 +120,12 @@ function buildHtml({ isArtifact }) {
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
         <div class="w-full flex items-center justify-between gap-2">
           <h2 class="text-base font-bold">1️⃣ DMC Ver.1&amp;2 手錶 App</h2>
-          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.12 • ID 2039801 • ${fmtKB(appSize)}</span>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.13 • ID 2039801 • ${fmtKB(appSize)}</span>
         </div>
         <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
           ${appImgTag}
         </div>
-        <p class="text-xs text-[var(--muted-foreground)] text-center">48×48px 精緻高清像素 35 怪獸・圖鑑剪影・全頁防裁切 auto_scale</p>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">放寬 M&gt;10 規則・失誤每次最多 +1・顯示死亡原因・48px HD 像素</p>
         <div class="w-full space-y-2 pt-1">
           <div class="flex items-center gap-2">
             <input readonly value="${appZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
@@ -139,12 +139,12 @@ function buildHtml({ isArtifact }) {
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-col items-center space-y-3">
         <div class="w-full flex items-center justify-between gap-2">
           <h2 class="text-base font-bold">2️⃣ DMC 互動暴龍錶面</h2>
-          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.12 • ID 2039802 • ${fmtKB(wfSize)}</span>
+          <span class="text-xs font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)] whitespace-nowrap">v2.0.13 • ID 2039802 • ${fmtKB(wfSize)}</span>
         </div>
         <div class="bg-white p-3 rounded-2xl border border-[var(--border)]">
           ${wfImgTag}
         </div>
-        <p class="text-xs text-[var(--muted-foreground)] text-center">48×48px 精緻高清像素 144×144・清晰外框・AOD 輪廓・呼叫震動</p>
+        <p class="text-xs text-[var(--muted-foreground)] text-center">同步顯示死因・48×48px HD 像素 144×144・AOD 輪廓・呼叫震動</p>
         <div class="w-full space-y-2 pt-1">
           <div class="flex items-center gap-2">
             <input readonly value="${wfZpkd1}" class="flex-1 text-xs font-mono px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] min-w-0" />
@@ -164,7 +164,7 @@ function buildHtml({ isArtifact }) {
         <li><strong>建議直接用鏡頭對住電腦／另一部機螢幕掃描</strong>（直接掃描比從相簿選圖更穩定）。</li>
       </ol>
       <p class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)]">
-        💡 <strong>v2.0.12 更新重點：</strong>① <strong>全部 35 隻怪獸 + 2 粒蛋（共 74 幀）全面重繪為 48×48px 精緻高清像素風</strong>（3× 最近鄰放大至 144×144，補上 1px 深靛藍外框），光暗背景都極致清晰立體，並同步重繪 37 張 <strong>AOD 低功耗輪廓</strong>；② <strong>修正全 App 怪獸被遮蓋裁切問題</strong>：狀態、圖鑑、訓練、關卡、戰鬥、主畫面及互動錶面全面加上 <code>auto_scale: true</code>，並微調主頁精靈垂直位置（y:164）避免觸碰到下方文字；③ <strong>手錶 App 圖鑑還原真實黑影剪影</strong>（未收錄數碼獸顯示深藍灰剪影 <code>sprites_sil/</code>，同模擬器效果一致）。<strong>請同時掃描兩個 v2.0.12 QR 覆蓋安裝（切勿先刪舊 App，進度會自動保留）。</strong>
+        💡 <strong>v2.0.13 更新重點：</strong>① <strong>放寬進化／究極體即死規則</strong>：由 <code>M &gt;= 5</code> 改為 <strong><code>M &gt; 10</code></strong>（即累計達 11 次照顧失誤先判死）；② <strong>限制照顧失誤（M）累積速度</strong>：每次空腹／筋力歸零週期<strong>只會加 1 次</strong>（唔再因為同時歸零或逾時重複疊加）；③ <strong>新增死亡原因顯示</strong>：手錶 App 主畫面、重生頁同互動錶面都會直接顯示確實死因（<code>死因：…</code>）。<strong>請同時掃描兩個 v2.0.13 QR 覆蓋安裝（切勿先刪舊 App，進度會自動保留）。</strong>
       </p>
       <p class="text-xs text-[var(--muted-foreground)]">
         🔗 GitHub 專案：<a href="https://github.com/aps19esec2-oss/trex3-digivice" class="text-[var(--link)] underline">aps19esec2-oss/trex3-digivice</a>

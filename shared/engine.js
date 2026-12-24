@@ -444,11 +444,16 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
       pet.callSleepAtMs = 0;
     }
 
-    // Check sleep call 1-hour expiry -> Care Mistake
+    let mistakeAddedThisTick = false;
+
+    // Check sleep call 1-hour expiry -> Care Mistake (+1 max per tick)
     if (pet.callSleepAtMs && !pet.lightsOff && cursor - pet.callSleepAtMs >= HOUR_MS) {
-      pet.careMistakes += 1;
       pet.callSleepAtMs = 0;
-      events.push({ type: 'mistake', reason: '未關燈睡覺' });
+      if (!mistakeAddedThisTick) {
+        pet.careMistakes += 1;
+        mistakeAddedThisTick = true;
+        events.push({ type: 'mistake', reason: '未關燈睡覺' });
+      }
     }
 
     // 4. Hunger, Strength & Poop only decay while awake
@@ -468,10 +473,9 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
             if (!pet.emptySinceMs) pet.emptySinceMs = cursor;
             events.push({ type: 'call', kind: 'hunger', reason: '肚餓了！請餵食' });
           }
-        } else {
-          // Empty hunger interval repeats call per DMC manual
+        } else if (!pet.hungerMissedThisEmpty && !pet.callHungerAtMs) {
+          // Only call once per empty-hunger cycle (avoids runaway M accumulation)
           pet.callHungerAtMs = cursor;
-          pet.hungerMissedThisEmpty = false;
           events.push({ type: 'call', kind: 'hunger', reason: '依然肚餓！請快餵食' });
         }
       }
@@ -488,9 +492,9 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
             if (!pet.emptySinceMs) pet.emptySinceMs = cursor;
             events.push({ type: 'call', kind: 'strength', reason: '筋力歸零！請餵蛋白或訓練' });
           }
-        } else {
+        } else if (!pet.strengthMissedThisEmpty && !pet.callStrengthAtMs) {
+          // Only call once per empty-strength cycle (avoids runaway M accumulation)
           pet.callStrengthAtMs = cursor;
-          pet.strengthMissedThisEmpty = false;
           events.push({ type: 'call', kind: 'strength', reason: '筋力仍為零！請訓練' });
         }
       }
@@ -515,18 +519,28 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
       }
     }
 
-    // 5. Hunger / Strength Call 10-min expiry -> Care Mistake (2 mistakes if both empty!)
-    if (pet.callHungerAtMs && pet.hunger === 0 && cursor - pet.callHungerAtMs >= 10 * MIN_MS) {
-      pet.careMistakes += 1;
+    // 5. Hunger / Strength Call 10-min expiry -> at most +1 Care Mistake per call window
+    const hungerExpired = !!(pet.callHungerAtMs && pet.hunger === 0 && cursor - pet.callHungerAtMs >= 10 * MIN_MS);
+    const strengthExpired = !!(pet.callStrengthAtMs && pet.strength === 0 && cursor - pet.callStrengthAtMs >= 10 * MIN_MS);
+    if (hungerExpired) {
       pet.callHungerAtMs = 0;
       pet.hungerMissedThisEmpty = true;
-      events.push({ type: 'mistake', reason: '空腹逾時' });
     }
-    if (pet.callStrengthAtMs && pet.strength === 0 && cursor - pet.callStrengthAtMs >= 10 * MIN_MS) {
-      pet.careMistakes += 1;
+    if (strengthExpired) {
       pet.callStrengthAtMs = 0;
       pet.strengthMissedThisEmpty = true;
-      events.push({ type: 'mistake', reason: '筋力歸零逾時' });
+    }
+    if ((hungerExpired || strengthExpired) && !mistakeAddedThisTick) {
+      pet.careMistakes += 1;
+      mistakeAddedThisTick = true;
+      events.push({
+        type: 'mistake',
+        reason: hungerExpired && strengthExpired
+          ? '空腹與筋力歸零逾時'
+          : hungerExpired
+            ? '空腹逾時'
+            : '筋力歸零逾時',
+      });
     }
 
     // 6. Starvation / Untreated Injury Death Checks
@@ -560,8 +574,8 @@ export function tickTime(state, nowMs = Date.now(), watchSteps = null, rng = nul
         // Did not qualify for evolution; reset check window for 24h retry or hold
         pet.stageElapsedMs = reqMs - 6 * HOUR_MS;
       }
-    } else if ((sp.stage === STAGE.ULTIMATE || sp.stage === STAGE.ULTRA) && pet.stageElapsedMs >= 48 * HOUR_MS && pet.careMistakes >= 5) {
-      killPet(pet, '究極體照顧失誤達 5 次', activeRng);
+    } else if ((sp.stage === STAGE.ULTIMATE || sp.stage === STAGE.ULTRA) && pet.stageElapsedMs >= 48 * HOUR_MS && pet.careMistakes > 10) {
+      killPet(pet, '究極體照顧失誤超過 10 次', activeRng);
       events.push({ type: 'death', reason: pet.deathReason });
       break;
     }
@@ -582,6 +596,7 @@ export function feedMeat(state, nowMs = Date.now()) {
     pet.hunger = Math.min(4, pet.hunger + 1);
     pet.weight = Math.min(99, pet.weight + 1);
     pet.callHungerAtMs = 0;
+    pet.hungerMissedThisEmpty = false;
     pet.overfeedExtraMeat = 0;
     return { ok: true, overfed: false, msg: `餵食肉！飽足 ${pet.hunger}/4` };
   }
@@ -609,6 +624,7 @@ export function feedProtein(state, nowMs = Date.now()) {
   pet.strength = Math.min(4, pet.strength + 1);
   pet.weight = Math.min(99, pet.weight + 2);
   pet.callStrengthAtMs = 0;
+  pet.strengthMissedThisEmpty = false;
   pet.proteinCount += 1;
 
   let dpAdded = 0;
@@ -760,6 +776,7 @@ export function finishV1Training(state, choicesStr, nowMs = Date.now()) {
   if (success) {
     pet.strength = Math.min(4, pet.strength + 1);
     pet.callStrengthAtMs = 0;
+    pet.strengthMissedThisEmpty = false;
   }
   return {
     ok: true,
@@ -784,6 +801,7 @@ export function finishV2Training(state, meterPct, nowMs = Date.now()) {
   if (success) {
     pet.strength = Math.min(4, pet.strength + 1);
     pet.callStrengthAtMs = 0;
+    pet.strengthMissedThisEmpty = false;
   }
   return {
     ok: true,
@@ -965,6 +983,7 @@ export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
     isSleeping: pet.isSleeping ? 1 : 0,
     isFrozen: pet.isFrozen ? 1 : 0,
     isDead: pet.isDead ? 1 : 0,
+    deathReason: pet.deathReason || '',
     hasAlert: hasActiveCall(pet) || pet.isInjured || pet.poopCount >= 4 ? 1 : 0,
     alertKind: alertInfo.kind,
     alertLabel: alertInfo.label,

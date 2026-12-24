@@ -163,6 +163,7 @@ function normalizeSnapshot(raw) {
     isSleeping,
     isFrozen,
     isDead,
+    deathReason: typeof raw.deathReason === 'string' ? raw.deathReason : '',
     hasAlert,
     alertKind,
     alertLabel,
@@ -1032,6 +1033,7 @@ WatchFace({
           nextData.isSleeping,
           nextData.isFrozen,
           nextData.isDead,
+          nextData.deathReason,
           nextData.hasAlert,
           nextData.alertKind,
           nextData.alertLabel,
@@ -1084,7 +1086,10 @@ WatchFace({
         if (this.syncData.isDead) {
           this.w.petPill.setProperty(prop.TEXT, `V${this.syncData.version} ✝ 數位生命已壽終`)
           this.w.poopIcon.setProperty(prop.VISIBLE, false)
-          this.w.zoneText.setProperty(prop.TEXT, '點擊暴龍孵化新數碼蛋')
+          this.w.zoneText.setProperty(
+            prop.TEXT,
+            this.syncData.deathReason ? `死因：${this.syncData.deathReason}` : '點擊暴龍孵化新數碼蛋'
+          )
         } else {
           const stageTxt = STAGE_LABEL[this.syncData.stage] || ''
           const h = this.syncData.hunger

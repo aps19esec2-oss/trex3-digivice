@@ -580,7 +580,9 @@ Page({
     if (pet.isDead) {
       this.state.widgets.stageBottom.setProperty(
         prop.TEXT,
-        pet.traitedEggDrop ? '✨ 掉落特徵蛋！點擊重生' : '點擊畫面孵化新數碼蛋'
+        pet.deathReason
+          ? `死因：${pet.deathReason}${pet.traitedEggDrop ? ' · ✨特徵蛋' : ''}`
+          : (pet.traitedEggDrop ? '✨ 掉落特徵蛋！點擊重生' : '點擊畫面孵化新數碼蛋')
       )
     } else if (canJogress(st)) {
       this.state.widgets.stageBottom.setProperty(prop.TEXT, '★ 可單機合體 Alter-S！往關卡頁')

@@ -671,19 +671,22 @@ Page({
       text: '孵化新數碼蛋',
     })
 
+    const reasonLine = st.active.isDead && st.active.deathReason
+      ? `死因：${st.active.deathReason}\n`
+      : ''
     createWidget(widget.TEXT, {
       x: 56,
-      y: 96,
+      y: 94,
       w: 368,
-      h: 58,
-      color: st.active.traitedEggDrop ? 0xf59e0b : 0x94a3b8,
-      text_size: 19,
+      h: 72,
+      color: st.active.traitedEggDrop ? 0xf59e0b : st.active.isDead ? 0xfb7185 : 0x94a3b8,
+      text_size: 18,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.WRAP,
       text: st.active.traitedEggDrop
-        ? '✨ 獲得特徵蛋！新蛋附帶永久戰鬥力加成\n圖鑑、關卡進度與背景全部保留'
-        : '請選擇要孵化的版本數碼蛋\n圖鑑、關卡進度與背景全部保留',
+        ? `${reasonLine}✨ 獲得特徵蛋！新蛋附帶永久戰鬥力加成\n圖鑑、關卡進度與背景全部保留`
+        : `${reasonLine}請選擇要孵化的版本數碼蛋\n圖鑑、關卡進度與背景全部保留`,
     })
 
     createWidget(widget.BUTTON, {

@@ -421,9 +421,9 @@ export function pickNaturalEvolution(pet, rng = Math.random) {
       return { nextId: sp.evolvesTo[0], died: false };
     }
 
-    // DMC manual rule: 5+ Care Mistakes at Stage IV/V evolution deadline -> death
-    if (M >= 5) {
-      return { nextId: null, died: true, reason: '照顧失誤過多 (5+)' };
+    // Relaxed rule: >10 Care Mistakes at Stage IV/V evolution deadline -> death
+    if (M > 10) {
+      return { nextId: null, died: true, reason: '照顧失誤超過 10 次' };
     }
     return { nextId: null, died: false };
   }

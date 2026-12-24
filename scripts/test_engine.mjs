@@ -288,4 +288,49 @@ test('Sleep offset (-4h ~ +4h) shifts bed/wake schedule safely across midnight',
   assert.equal(isScheduledSleepHour(sp, localTime(4), -4), false);
 });
 
+test('Relaxed M > 10 death rule, +1 Care Mistake cap per empty cycle & deathReason snapshot', () => {
+  // M = 10 survives Stage IV deadline; M = 11 dies with clear reason
+  const r10 = pickNaturalEvolution({ speciesId: 'greymon', careMistakes: 10, stageBattles: 0, totalBattles: 0, totalWins: 0 });
+  assert.equal(r10.died, false);
+  const r11 = pickNaturalEvolution({ speciesId: 'greymon', careMistakes: 11, stageBattles: 0, totalBattles: 0, totalWins: 0 });
+  assert.equal(r11.died, true);
+  assert.equal(r11.reason, '照顧失誤超過 10 次');
+
+  // Simultaneous empty hunger + strength over 4 hours only adds +1 Care Mistake (not runaway +2/+4/+6)
+  const t0 = new Date(2026, 11, 24, 10, 0, 0).getTime();
+  const s = createInitialState(1, t0);
+  s.active.speciesId = 'agumon';
+  s.active.stage = STAGE.CHILD;
+  s.active.hunger = 0;
+  s.active.strength = 0;
+  s.active.callHungerAtMs = t0;
+  s.active.callStrengthAtMs = t0;
+  s.active.emptySinceMs = t0;
+  tickTime(s, t0 + 4 * 60 * 60 * 1000);
+  assert.equal(s.active.careMistakes, 1);
+
+  // Feeding resets the empty flag so a later miss adds +1 again
+  feedMeat(s, t0 + 4 * 60 * 60 * 1000);
+  s.active.hunger = 0;
+  s.active.callHungerAtMs = t0 + 4 * 60 * 60 * 1000;
+  tickTime(s, t0 + 4 * 60 * 60 * 1000 + 20 * 60 * 1000);
+  assert.equal(s.active.careMistakes, 2);
+
+  // Stage VI survives 48h with M = 10, dies with M = 11 and exposes deathReason in snapshot
+  const u0 = new Date(2026, 11, 24, 10, 0, 0).getTime();
+  const su = createInitialState(1, u0);
+  su.active.speciesId = 'blitzgreymon';
+  su.active.stage = STAGE.ULTIMATE;
+  su.active.stageElapsedMs = 48 * 60 * 60 * 1000;
+  su.active.careMistakes = 10;
+  tickTime(su, u0 + 5 * 60 * 1000);
+  assert.equal(su.active.isDead, false);
+
+  su.active.careMistakes = 11;
+  tickTime(su, u0 + 10 * 60 * 1000);
+  assert.equal(su.active.isDead, true);
+  assert.equal(su.active.deathReason, '究極體照顧失誤超過 10 次');
+  assert.equal(getWatchfaceSnapshot(su, u0 + 10 * 60 * 1000).deathReason, '究極體照顧失誤超過 10 次');
+});
+
 console.log(`\nAll ${passed} tests passed!`);
