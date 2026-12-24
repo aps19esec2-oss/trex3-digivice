@@ -997,3 +997,238 @@ export function getWatchfaceSnapshot(state, nowMs = Date.now()) {
     speedMultiplier: state.settings && state.settings.speedMultiplier === 2 ? 2 : 1,
   };
 }
+
+// === BEHAVIOR STATE MACHINE (Shared by Watch App & Watchface) ===
+
+export function createBehaviorState(initialFacing = 1) {
+  return {
+    mode: 'walk',
+    x: 0,
+    y: 0,
+    facing: initialFacing < 0 ? -1 : 1,
+    dir: initialFacing < 0 ? -1 : 1,
+    ticksLeft: 6,
+    phase: 0,
+    frame: 0,
+    heartTicks: 0,
+    heartY: 0,
+  };
+}
+
+export function triggerHappyBehavior(beh, ticks = 6) {
+  if (!beh) return beh;
+  beh.mode = 'happy';
+  beh.ticksLeft = Math.max(4, ticks);
+  beh.phase = 0;
+  beh.heartTicks = Math.max(6, ticks);
+  beh.heartY = 0;
+  return beh;
+}
+
+export function stepBehavior(beh, pet, opts = {}, rng = Math.random) {
+  const b = beh || createBehaviorState();
+  const minX = Number.isFinite(opts.minX) ? opts.minX : -48;
+  const maxX = Number.isFinite(opts.maxX) ? opts.maxX : 48;
+  const walkStep = Number.isFinite(opts.walkStep) ? opts.walkStep : 12;
+  const dashStep = Number.isFinite(opts.dashStep) ? opts.dashStep : 22;
+  const hopMax = Number.isFinite(opts.hopMax) ? opts.hopMax : 12;
+  const avoidSide = opts.avoidSide === 'left' ? 'left' : 'right';
+
+  b.phase += 1;
+  if (b.heartTicks > 0) {
+    b.heartTicks -= 1;
+    b.heartY = -(Math.min(20, (b.heartY < 0 ? -b.heartY : 0) + 4));
+  } else {
+    b.heartY = 0;
+  }
+
+  const isDead = !!(pet && pet.isDead);
+  const isFrozen = !!(pet && pet.isFrozen);
+  const isEgg = !!(pet && pet.stage === STAGE.EGG);
+  const isSleeping = !!(pet && pet.isSleeping);
+  const isInjured = !!(pet && (pet.isInjured || pet.isSick));
+  const poopCount = (pet && pet.poopCount) || 0;
+  const hasCall = !!(
+    pet &&
+    (pet.callHungerAtMs ||
+      pet.callStrengthAtMs ||
+      (pet.callSleepAtMs && !pet.lightsOff) ||
+      pet.alertKind === 'hunger' ||
+      pet.alertKind === 'strength')
+  );
+
+  // Forced terminal / paused states
+  if (isDead) {
+    b.mode = 'dead';
+    b.x = 0;
+    b.y = 0;
+    b.frame = 0;
+    b.heartTicks = 0;
+    b.heartY = 0;
+    return b;
+  }
+  if (isFrozen) {
+    b.mode = 'frozen';
+    b.x = 0;
+    b.y = 0;
+    b.frame = 0;
+    b.heartTicks = 0;
+    b.heartY = 0;
+    return b;
+  }
+  if (isEgg) {
+    b.mode = 'egg';
+    b.frame = b.frame === 0 ? 1 : 0;
+    b.x = b.frame === 0 ? -4 : 4;
+    b.y = 0;
+    b.facing = b.frame === 0 ? -1 : 1;
+    return b;
+  }
+  if (isSleeping) {
+    b.mode = 'sleep';
+    b.x = 0;
+    const slowBeat = b.phase % 4 < 2 ? 0 : 1;
+    b.frame = slowBeat;
+    b.y = slowBeat ? 1 : 0;
+    return b;
+  }
+
+  // Cheerful happy burst (from petting / step milestone / evolution)
+  if (b.mode === 'happy' && b.ticksLeft > 0) {
+    const seq = [
+      -hopMax,
+      0,
+      -Math.round(hopMax * 0.85),
+      0,
+      -Math.round(hopMax * 0.45),
+      0,
+    ];
+    const idx = (6 - Math.min(6, b.ticksLeft)) % seq.length;
+    b.y = seq[idx];
+    b.frame = b.y < 0 ? 1 : 0;
+    if (b.ticksLeft % 2 === 0) b.facing = -b.facing;
+    b.ticksLeft -= 1;
+    if (b.ticksLeft === 0) {
+      b.mode = 'idle';
+      b.ticksLeft = 3;
+      b.y = 0;
+    }
+    return b;
+  }
+
+  // State-driven reactive behaviors
+  if (isInjured) {
+    b.mode = 'sick';
+    b.frame = b.phase % 3 === 0 ? 1 : 0;
+    const step = Math.max(4, Math.round(walkStep * 0.4));
+    if (b.phase % 2 === 0) {
+      b.x += b.dir * step;
+      if (b.x >= maxX) {
+        b.x = maxX;
+        b.dir = -1;
+      } else if (b.x <= minX) {
+        b.x = minX;
+        b.dir = 1;
+      }
+      b.facing = b.dir;
+    }
+    b.y = b.frame === 1 ? -2 : 0;
+    return b;
+  }
+
+  if (hasCall) {
+    b.mode = 'alert';
+    b.frame = b.frame === 0 ? 1 : 0;
+    const shake = b.frame === 0 ? -4 : 4;
+    b.x = clamp((b.x > maxX - 6 ? maxX - 6 : b.x < minX + 6 ? minX + 6 : Math.round(b.x / 2)) + shake, minX, maxX);
+    b.y = b.frame === 1 ? -4 : 0;
+    if (b.phase % 4 === 0) b.facing = -b.facing;
+    return b;
+  }
+
+  if (poopCount >= 4) {
+    b.mode = 'avoid_poop';
+    b.frame = b.frame === 0 ? 1 : 0;
+    const lo = avoidSide === 'left' ? Math.max(8, minX) : minX;
+    const hi = avoidSide === 'left' ? maxX : Math.min(-8, maxX);
+    const step = Math.max(6, Math.round(walkStep * 0.75));
+    b.x += b.dir * step;
+    if (b.x >= hi) {
+      b.x = hi;
+      b.dir = -1;
+    } else if (b.x <= lo) {
+      b.x = lo;
+      b.dir = 1;
+    }
+    b.facing = b.dir;
+    b.y = b.frame === 1 ? -3 : 0;
+    return b;
+  }
+
+  // Normal autonomous behavior machine: walk / idle / hop / dash
+  if (b.ticksLeft <= 0 || !['walk', 'idle', 'hop', 'dash'].includes(b.mode)) {
+    const r = rng();
+    if (r < 0.45) {
+      b.mode = 'walk';
+      b.ticksLeft = 5 + Math.floor(rng() * 5);
+      if (rng() < 0.35) b.dir = -b.dir;
+    } else if (r < 0.68) {
+      b.mode = 'idle';
+      b.ticksLeft = 3 + Math.floor(rng() * 3);
+    } else if (r < 0.85) {
+      b.mode = 'hop';
+      b.ticksLeft = 4;
+    } else {
+      b.mode = 'dash';
+      b.ticksLeft = 3 + Math.floor(rng() * 3);
+      if (rng() < 0.5) b.dir = -b.dir;
+    }
+  }
+
+  b.frame = b.frame === 0 ? 1 : 0;
+  b.ticksLeft -= 1;
+
+  if (b.mode === 'idle') {
+    b.y = 0;
+    if (b.ticksLeft === 2 && rng() < 0.6) {
+      b.facing = -b.facing;
+    }
+  } else if (b.mode === 'hop') {
+    const seq = [
+      -Math.round(hopMax * 0.75),
+      0,
+      -Math.round(hopMax * 0.65),
+      0,
+    ];
+    const idx = (4 - Math.min(4, b.ticksLeft + 1)) % 4;
+    b.y = seq[idx];
+    b.frame = b.y < 0 ? 1 : 0;
+    if (b.ticksLeft === 1) b.facing = -b.facing;
+  } else if (b.mode === 'dash') {
+    b.x += b.dir * dashStep;
+    if (b.x >= maxX) {
+      b.x = maxX;
+      b.dir = -1;
+    } else if (b.x <= minX) {
+      b.x = minX;
+      b.dir = 1;
+    }
+    b.facing = b.dir;
+    b.y = b.frame === 1 ? -Math.round(hopMax * 0.55) : 0;
+  } else {
+    // walk
+    b.x += b.dir * walkStep;
+    if (b.x >= maxX) {
+      b.x = maxX;
+      b.dir = -1;
+    } else if (b.x <= minX) {
+      b.x = minX;
+      b.dir = 1;
+    }
+    b.facing = b.dir;
+    b.y = b.frame === 1 ? -4 : 0;
+  }
+
+  return b;
+}
+

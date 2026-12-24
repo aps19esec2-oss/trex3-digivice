@@ -8,7 +8,14 @@ import {
   TypedStorage,
 } from '@zos/share-storage'
 import { getScene, SCENE_AOD } from '@zos/app'
-import { hydrateState, tickTime, getWatchfaceSnapshot } from '../utils/engine'
+import {
+  hydrateState,
+  tickTime,
+  getWatchfaceSnapshot,
+  createBehaviorState,
+  triggerHappyBehavior,
+  stepBehavior,
+} from '../utils/engine'
 import { STAGE_EVO_MS } from '../utils/species'
 
 function makeSensor(Ctor) {
@@ -405,6 +412,8 @@ WatchFace({
     this.paceX = 0
     this.paceDir = 1
     this.hopY = 0
+    this.beh = createBehaviorState(1)
+    this.lastStepMilestone = -1
     this.activeSpeciesId = 'greymon'
     this.syncData = null
     this.baseLiveJson = ''
@@ -603,6 +612,18 @@ WatchFace({
       src: 'aod/greymon.png',
       show_level: AOD_SL,
     })
+
+    // Floating heart reaction icon (step milestone / evolution cheer)
+    this.w.heartIcon = createWidget(widget.IMG, {
+      x: 228,
+      y: 164,
+      w: 24,
+      h: 24,
+      auto_scale: true,
+      src: 'icons/heart_on_sm.png',
+      show_level: show_level.ONLY_NORMAL,
+    })
+    this.w.heartIcon.setProperty(prop.VISIBLE, false)
 
     // Status icons (freeze / sick / zzz / alert / poop) inside enlarged wide stage
     this.w.alertIcon = createWidget(widget.IMG, {
@@ -1334,6 +1355,11 @@ WatchFace({
     }
 
     const stepsText = `步 ${steps}`
+    const milestone = Math.floor(steps / 1000)
+    if (this.lastStepMilestone >= 0 && milestone > this.lastStepMilestone && this.beh) {
+      triggerHappyBehavior(this.beh, 6)
+    }
+    this.lastStepMilestone = milestone
     if (this.w.topSteps && stepsText !== this.lastTopSteps) {
       this.lastTopSteps = stepsText
       try {
@@ -1432,6 +1458,9 @@ WatchFace({
     if (this.lastEvoSpeciesId && data.speciesId !== this.lastEvoSpeciesId) {
       this.lastEvoSpeciesId = data.speciesId
       shouldVibe = true
+      if (this.beh && !data.isDead && !data.isFrozen) {
+        triggerHappyBehavior(this.beh, 6)
+      }
     }
 
     if (!alertKey) {
@@ -1491,18 +1520,37 @@ WatchFace({
 
   renderPetFrame() {
     if (this.isAodScene || !this.w.petSprite) return
+    const beh = this.beh || createBehaviorState(1)
     const isStatic = !!(this.syncData && (this.syncData.isFrozen || this.syncData.isDead))
-    const f = isStatic ? 0 : this.frame
+    const f = isStatic ? 0 : beh.frame
+    const side = beh.facing < 0 ? 'l' : ''
     try {
       this.w.petSprite.setProperty(prop.MORE, {
-        x: PET_BASE_X + this.paceX,
-        y: PET_BASE_Y + this.hopY,
+        x: PET_BASE_X + beh.x,
+        y: PET_BASE_Y + beh.y,
         w: 144,
         h: 144,
         auto_scale: true,
-        src: `sprites/${this.activeSpeciesId}_${f}.png`,
+        src: `sprites/${this.activeSpeciesId}_${side}${f}.png`,
       })
     } catch (_e) {}
+
+    if (this.w.heartIcon) {
+      const showHeart = !!(beh.heartTicks > 0 && !(this.syncData && this.syncData.isDead))
+      try {
+        if (showHeart) {
+          this.w.heartIcon.setProperty(prop.MORE, {
+            x: PET_BASE_X + 60 + beh.x,
+            y: Math.max(156, PET_BASE_Y - 12 + beh.heartY),
+            w: 24,
+            h: 24,
+            auto_scale: true,
+            src: 'icons/heart_on_sm.png',
+          })
+        }
+        this.w.heartIcon.setProperty(prop.VISIBLE, showHeart)
+      } catch (_e) {}
+    }
   },
 
   startAnim() {
@@ -1517,31 +1565,18 @@ WatchFace({
       } else if (this.syncTick === 2) {
         this.refreshSync(false, false)
       }
-      const isFrozen = !!(this.syncData && this.syncData.isFrozen)
-      const isDead = !!(this.syncData && this.syncData.isDead)
-      const isSleeping = !!(this.syncData && this.syncData.isSleeping)
-      const isEgg = !!(this.syncData && this.syncData.stage === 0)
-
-      if (isFrozen || isDead || isSleeping) {
-        this.paceX = 0
-        this.hopY = 0
-      } else if (isEgg) {
-        this.paceX = this.frame === 0 ? -4 : 4
-        this.hopY = 0
-      } else {
-        this.paceX += this.paceDir * PET_PACE_STEP
-        if (this.paceX >= PET_PACE_MAX) {
-          this.paceX = PET_PACE_MAX
-          this.paceDir = -1
-        } else if (this.paceX <= -PET_PACE_MAX) {
-          this.paceX = -PET_PACE_MAX
-          this.paceDir = 1
-        }
-        this.hopY = this.frame === 1 ? -6 : 0
-      }
+      if (!this.beh) this.beh = createBehaviorState(1)
+      stepBehavior(this.beh, this.syncData, {
+        minX: -PET_PACE_MAX,
+        maxX: PET_PACE_MAX,
+        walkStep: 14,
+        dashStep: 24,
+        hopMax: 16,
+        avoidSide: 'left',
+      })
       this.renderPetFrame()
       this.renderAlertBadge()
-    }, 650)
+    }, 550)
   },
 
   stopAnim() {

@@ -32,6 +32,9 @@ import {
   getWatchfaceSnapshot,
   getSleepWindow,
   isScheduledSleepHour,
+  createBehaviorState,
+  triggerHappyBehavior,
+  stepBehavior,
 } from '../shared/engine.js';
 
 let passed = 0;
@@ -331,6 +334,45 @@ test('Relaxed M > 10 death rule, +1 Care Mistake cap per empty cycle & deathReas
   assert.equal(su.active.isDead, true);
   assert.equal(su.active.deathReason, '究極體照顧失誤超過 10 次');
   assert.equal(getWatchfaceSnapshot(su, u0 + 10 * 60 * 1000).deathReason, '究極體照顧失誤超過 10 次');
+});
+
+test('Behavior state machine (facing, happy heart, poop avoidance, alert, sleep, frozen)', () => {
+  const b = createBehaviorState(1);
+  // Happy burst sets floating heartTicks & alternates facing
+  triggerHappyBehavior(b, 6);
+  stepBehavior(b, { stage: STAGE.CHILD }, { minX: -50, maxX: 50, hopMax: 12 });
+  assert.equal(b.mode, 'happy');
+  assert.ok(b.heartTicks > 0 && b.heartY < 0);
+  assert.ok(b.y < 0);
+
+  // Clear happy and test poop avoidance on right side (watch-app)
+  const b2 = createBehaviorState(1);
+  b2.x = 40;
+  for (let i = 0; i < 6; i += 1) {
+    stepBehavior(b2, { stage: STAGE.CHILD, poopCount: 5 }, { minX: -50, maxX: 50, avoidSide: 'right' });
+  }
+  assert.equal(b2.mode, 'avoid_poop');
+  assert.ok(b2.x <= -8, `Expected pet on left clean side, got ${b2.x}`);
+  assert.equal(b2.facing, b2.dir);
+
+  // Poop avoidance on left side (watchface)
+  const b3 = createBehaviorState(-1);
+  b3.x = -40;
+  for (let i = 0; i < 6; i += 1) {
+    stepBehavior(b3, { stage: STAGE.CHILD, poopCount: 4 }, { minX: -50, maxX: 50, avoidSide: 'left' });
+  }
+  assert.equal(b3.mode, 'avoid_poop');
+  assert.ok(b3.x >= 8, `Expected pet on right clean side, got ${b3.x}`);
+
+  // Alert shake, sleep, and frozen
+  stepBehavior(b3, { stage: STAGE.CHILD, callHungerAtMs: 100 }, { minX: -50, maxX: 50 });
+  assert.equal(b3.mode, 'alert');
+  stepBehavior(b3, { stage: STAGE.CHILD, isSleeping: true }, { minX: -50, maxX: 50 });
+  assert.equal(b3.mode, 'sleep');
+  assert.equal(b3.x, 0);
+  stepBehavior(b3, { stage: STAGE.CHILD, isFrozen: true }, { minX: -50, maxX: 50 });
+  assert.equal(b3.mode, 'frozen');
+  assert.equal(b3.y, 0);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

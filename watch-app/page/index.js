@@ -24,6 +24,9 @@ import {
   getAlertInfo,
   getWinRatio,
   canJogress,
+  createBehaviorState,
+  triggerHappyBehavior,
+  stepBehavior,
 } from '../utils/engine'
 import { getSpecies, STAGE, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../utils/species'
 import { resolveBgAsset } from '../utils/quests'
@@ -44,8 +47,8 @@ Page({
     cursor: 1,
     frame: 0,
     tickCounter: 0,
-    paceOffset: 0,
-    paceDir: 1,
+    beh: null,
+    lastTapMs: 0,
     toastText: '',
     toastTicks: 0,
     timerId: null,
@@ -60,6 +63,8 @@ Page({
 
   build() {
     setStatusBarVisible(false)
+    this.state.beh = createBehaviorState(1)
+    this.state.lastTapMs = 0
     const appState = getAppState()
     tickTime(appState, Date.now(), readWatchSteps())
     saveState(appState)
@@ -178,13 +183,40 @@ Page({
     })
     this.state.widgets.petSprite.addEventListener(event.CLICK_DOWN, () => {
       const st = getAppState()
-      vibe('light')
       if (st.active.isDead) {
+        vibe('light')
         push({ url: 'page/care', params: JSON.stringify({ mode: 'rebirth' }) })
-      } else {
-        push({ url: 'page/care', params: JSON.stringify({ mode: 'status' }) })
+        return
       }
+      const now = Date.now()
+      if (st.active.isFrozen || st.active.isSleeping || st.active.stage === STAGE.EGG) {
+        vibe('light')
+        push({ url: 'page/care', params: JSON.stringify({ mode: 'status' }) })
+        return
+      }
+      if (now - this.state.lastTapMs <= 1500) {
+        this.state.lastTapMs = 0
+        vibe('light')
+        push({ url: 'page/care', params: JSON.stringify({ mode: 'status' }) })
+        return
+      }
+      this.state.lastTapMs = now
+      triggerHappyBehavior(this.state.beh, 6)
+      vibe('light')
+      this.showToast('💕 好開心！再撳一次睇狀態', 4)
+      this.renderAll()
     })
+
+    // Floating heart reaction icon (shown on petting / hatch / evolve)
+    this.state.widgets.heartIcon = createWidget(widget.IMG, {
+      x: 226,
+      y: 152,
+      w: 28,
+      h: 28,
+      auto_scale: true,
+      src: 'icons/heart_on.png',
+    })
+    this.state.widgets.heartIcon.setProperty(prop.VISIBLE, false)
 
     // Status icon overlays inside stage outer corners
     this.state.widgets.alertIcon = createWidget(widget.IMG, {
@@ -293,13 +325,13 @@ Page({
     this.updateCursorUI()
     this.renderAll()
 
-    // Animation + live simulation timer (800ms)
+    // Animation + live simulation timer (500ms)
     this.state.timerId = setInterval(() => {
       this.onTick()
-    }, 800)
+    }, 500)
   },
 
-  showToast(msg, ticks = 4) {
+  showToast(msg, ticks = 5) {
     this.state.toastText = msg
     this.state.toastTicks = ticks
     this.state.widgets.bottomBar.setProperty(prop.TEXT, msg)
@@ -358,6 +390,9 @@ Page({
       const res = cleanPoop(st)
       saveState(st)
       vibe(res.ok ? 'light' : 'strong')
+      if (res.ok && res.cleaned > 0) {
+        triggerHappyBehavior(this.state.beh, 6)
+      }
       this.showToast(res.msg)
       this.renderAll()
       return
@@ -371,6 +406,9 @@ Page({
       const res = healPet(st)
       saveState(st)
       vibe(res.ok ? 'notify' : 'light')
+      if (res.ok && res.cured) {
+        triggerHappyBehavior(this.state.beh, 6)
+      }
       this.showToast(res.msg)
       this.renderAll()
       return
@@ -391,7 +429,7 @@ Page({
     let shouldSave = false
     let vibedThisTick = false
     const nowMs = Date.now()
-    if (this.state.tickCounter % 2 === 0) {
+    if (this.state.tickCounter % 3 === 0) {
       const events = tickTime(st, nowMs, readWatchSteps())
       if (events && events.length > 0) {
         shouldSave = true
@@ -399,24 +437,25 @@ Page({
         if (ev.type === 'hatch' || ev.type === 'evolve') {
           vibe('notify')
           vibedThisTick = true
+          triggerHappyBehavior(this.state.beh, 6)
           const spName = getSpecies(ev.speciesId).nameZh
-          this.showToast(ev.type === 'hatch' ? `🥚 孵化！${spName}` : `★ 進化！${spName}`, 6)
+          this.showToast(ev.type === 'hatch' ? `🥚 孵化！${spName}` : `★ 進化！${spName}`, 8)
         } else if (ev.type === 'call') {
           vibe('notify')
           vibedThisTick = true
-          this.showToast(`🔔 ${ev.reason || '數碼獸呼叫中！'}`, 7)
+          this.showToast(`🔔 ${ev.reason || '數碼獸呼叫中！'}`, 9)
         } else if (ev.type === 'death') {
           vibe('strong')
           vibedThisTick = true
-          this.showToast('已壽終 · 點擊重生', 6)
+          this.showToast('已壽終 · 點擊重生', 8)
         } else if (ev.type === 'injured') {
           vibe('strong')
           vibedThisTick = true
-          this.showToast(`⚠️ ${ev.reason || '受傷了！請醫治'}`, 6)
+          this.showToast(`⚠️ ${ev.reason || '受傷了！請醫治'}`, 8)
         } else if (ev.type === 'mistake') {
           vibe('strong')
           vibedThisTick = true
-          this.showToast(`⚠️ 失誤：${ev.reason}`, 5)
+          this.showToast(`⚠️ 失誤：${ev.reason}`, 7)
         }
       }
     }
@@ -433,7 +472,7 @@ Page({
       this.state.alertVibeCount = 1
       if (!vibedThisTick) {
         vibe('notify')
-        this.showToast(`🔔 ${alertInfo.label}`, 6)
+        this.showToast(`🔔 ${alertInfo.label}`, 8)
       }
     } else if (
       this.state.alertVibeCount < 3 &&
@@ -443,11 +482,11 @@ Page({
       this.state.alertVibeCount += 1
       if (!vibedThisTick) {
         vibe('notify')
-        this.showToast(`🔔 ${alertInfo.label}`, 5)
+        this.showToast(`🔔 ${alertInfo.label}`, 7)
       }
     }
 
-    if (pet.speciesId !== this.state.lastPublishedSpeciesId || this.state.tickCounter % 10 === 0) {
+    if (pet.speciesId !== this.state.lastPublishedSpeciesId || this.state.tickCounter % 16 === 0) {
       shouldSave = true
     }
     if (shouldSave) {
@@ -455,14 +494,16 @@ Page({
       this.state.lastPublishedSpeciesId = pet.speciesId
     }
 
-    if (!pet.isDead && !pet.isFrozen && !pet.isSleeping && pet.stage > STAGE.EGG) {
-      this.state.paceOffset += this.state.paceDir * 12
-      if (this.state.paceOffset >= 24 || this.state.paceOffset <= -24) {
-        this.state.paceDir *= -1
-      }
-    } else {
-      this.state.paceOffset = 0
-    }
+    // Advance autonomous behavior state machine (facing, idle, walk, dash, hop, alert, sick, avoid_poop)
+    if (!this.state.beh) this.state.beh = createBehaviorState(1)
+    stepBehavior(this.state.beh, pet, {
+      minX: -52,
+      maxX: 52,
+      walkStep: 12,
+      dashStep: 22,
+      hopMax: 12,
+      avoidSide: 'right',
+    })
 
     if (this.state.toastTicks > 0) {
       this.state.toastTicks -= 1
@@ -479,6 +520,7 @@ Page({
     const pet = st.active
     const sp = getSpecies(pet.speciesId)
     const steps = readWatchSteps()
+    const beh = this.state.beh || createBehaviorState(1)
 
     // Stage background
     const bgId = (st.settings && st.settings.selectedBg) || 'grasslands'
@@ -521,25 +563,42 @@ Page({
       )
     }
 
-    // Pet sprite (144x144)
+    // Pet sprite (144x144 with true left/right facing!)
+    const side = beh.facing < 0 ? 'l' : ''
     const spriteSrc = pet.isDead
       ? 'icons/sick.png'
-      : `sprites/${pet.speciesId}_${pet.isFrozen ? 0 : this.state.frame}.png`
+      : `sprites/${pet.speciesId}_${side}${pet.isFrozen ? 0 : beh.frame}.png`
     this.state.widgets.petSprite.setProperty(prop.MORE, {
-      x: 168 + this.state.paceOffset,
-      y: 164,
+      x: 168 + beh.x,
+      y: 164 + beh.y,
       w: 144,
       h: 144,
       auto_scale: true,
       src: spriteSrc,
     })
 
+    // Floating heart reaction icon (petting / clean / heal / evolve)
+    const showHeart = !pet.isDead && beh.heartTicks > 0
+    if (this.state.widgets.heartIcon) {
+      if (showHeart) {
+        this.state.widgets.heartIcon.setProperty(prop.MORE, {
+          x: 226 + beh.x,
+          y: Math.max(142, 160 + beh.heartY),
+          w: 28,
+          h: 28,
+          auto_scale: true,
+          src: 'icons/heart_on.png',
+        })
+      }
+      this.state.widgets.heartIcon.setProperty(prop.VISIBLE, showHeart)
+    }
+
     // Alert badge (flashes when Call / Injury / Poop >= 4 / Jogress ready)
     const alertInfo = getAlertInfo(pet, canJogress(st))
     const showAlert = !pet.isDead && !!alertInfo.kind
     this.state.widgets.alertIcon.setProperty(prop.VISIBLE, showAlert && this.state.frame === 0)
 
-    // Left state icon (Freeze / Sick / Zzz)
+    // Left state icon (Freeze / Sick / Zzz with gentle sleep bob)
     if (pet.isFrozen) {
       this.state.widgets.stateIcon.setProperty(prop.MORE, {
         x: 72,
@@ -561,7 +620,7 @@ Page({
     } else if (pet.isSleeping) {
       this.state.widgets.stateIcon.setProperty(prop.MORE, {
         x: 72,
-        y: 170,
+        y: 170 + (beh.frame ? -4 : 0),
         w: 36,
         h: 36,
         src: 'icons/zzz.png',
