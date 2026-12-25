@@ -33,6 +33,10 @@
   let v2Dir = 1;
   let v2Running = false;
   let v2Done = false;
+  let pvpTab = "share"; // share | scan
+  let pvpFriendly = false;
+  let pvpInput = "";
+  let pvpChallengeSeed = 0;
 
   const ICE_SP = { yukidarumon: 1, seadramon: 1, whamon: 1, garurumon: 1, cresgarurumon: 1 };
   const VOLT_SP = { elecmon: 1, kabuterimon: 1, blitzgreymon: 1 };
@@ -257,6 +261,7 @@
     else if (view === "feed") renderFeed();
     else if (view === "train") renderTrain();
     else if (view === "adventure") renderAdventure();
+    else if (view === "pvp") renderPvp();
     else if (view === "lights") renderLights();
     else if (view === "dex") renderDex();
     else if (view === "rebirth") renderRebirth();
@@ -532,8 +537,9 @@
 
     $("panel").innerHTML = `
       <div class="tab-row">
-        <button class="tab-btn ${questVer===1?'active':''}" id="qV1">Ver.1 (${state.quests.v1Cleared}/8)</button>
-        <button class="tab-btn ${questVer===2?'active':''}" id="qV2">Ver.2 (${state.quests.v2Cleared}/8)</button>
+        <button class="tab-btn ${questVer===1?'active':''}" id="qV1">V1 (${state.quests.v1Cleared}/8)</button>
+        <button class="tab-btn ${questVer===2?'active':''}" id="qV2">V2 (${state.quests.v2Cleared}/8)</button>
+        <button class="tab-btn" id="qPvp">⚔️ 對戰QR</button>
       </div>
       <div class="sub-stage">
         <img class="stage-bg pixel" src="../${D.resolveBgAsset(areaBg, Date.now())}" alt="" />
@@ -550,6 +556,7 @@
         : `<button class="btn red" id="btnFight">⚔️ 挑戰 ${area.label}（我方戰力 ${D.getEffectivePower(pet)}）</button>`}`;
     $("qV1").onclick = () => { questVer = 1; areaIdx = Math.min(7, state.quests.v1Cleared); renderAdventure(); };
     $("qV2").onclick = () => { questVer = 2; areaIdx = Math.min(7, state.quests.v2Cleared); renderAdventure(); };
+    $("qPvp").onclick = () => { vibe("light"); setView("pvp"); };
     $("qPrev").onclick = () => { areaIdx = (areaIdx + 7) % 8; vibe("light"); renderAdventure(); };
     $("qNext").onclick = () => { areaIdx = (areaIdx + 1) % 8; vibe("light"); renderAdventure(); };
     if (jogReady) {
@@ -573,6 +580,453 @@
         startBattle(questVer, area.area, 0);
       };
     }
+  }
+
+  function escHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[ch]));
+  }
+
+  function copyText(text, okMsg) {
+    try {
+      if (A && typeof A.copyText === "function") {
+        A.copyText(text);
+        showToast(okMsg || "已複製到剪貼簿！", 6);
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast(okMsg || "已複製到剪貼簿！", 6),
+          () => showToast("請手動長按複製代碼", 6)
+        );
+        return;
+      }
+    } catch (_) {}
+    showToast("請手動長按複製代碼", 6);
+  }
+
+  function shareText(text) {
+    try {
+      if (A && typeof A.shareText === "function") {
+        A.shareText(text);
+        return;
+      }
+    } catch (_) {}
+    copyText(text, "已複製分享內容！");
+  }
+
+  function loadImg(src) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = src;
+    });
+  }
+
+  async function shareChallengeCardPng(enc) {
+    const f = enc.fighter;
+    const canvas = document.createElement("canvas");
+    canvas.width = 540;
+    canvas.height = 700;
+    const ctx = canvas.getContext("2d");
+    const isV2 = f.ver === 2;
+    // Handheld-themed outer frame
+    ctx.fillStyle = isV2 ? "#4a6178" : "#8e2d28";
+    ctx.fillRect(0, 0, 540, 700);
+    ctx.fillStyle = "#0a1222";
+    ctx.fillRect(20, 20, 500, 660);
+    ctx.strokeStyle = isV2 ? "#93c5fd" : "#fde047";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, 500, 660);
+
+    // Header
+    ctx.fillStyle = "#fde047";
+    ctx.font = "bold 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("暴龍機 DMC · 對戰戰書", 270, 66);
+
+    // Mini battle stage card
+    const bgId = (state.settings && state.settings.selectedBg) || "grasslands";
+    const bgImg = await loadImg("../" + D.resolveBgAsset(bgId, Date.now()));
+    const spImg = await loadImg("../sprites/" + f.speciesId + "_0.png");
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (bgImg) ctx.drawImage(bgImg, 54, 86, 432, 210);
+    else { ctx.fillStyle = "#10203a"; ctx.fillRect(54, 86, 432, 210); }
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(54, 86, 432, 210);
+    if (spImg) ctx.drawImage(spImg, 186, 110, 168, 168);
+    ctx.restore();
+
+    // Fighter label & stats
+    const owner = f.nick ? f.nick + " 的 " : "";
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillText(owner + f.nameZh, 270, 336);
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "bold 20px monospace";
+    const attrZh = D.ATTR_NAMES[f.attr] || f.attr;
+    ctx.fillText(`V${f.ver} · [${attrZh}] · 戰力 ${f.power} · 勝率 ${f.winRate}%`, 270, 370);
+
+    // QR box
+    const qrCanvas = document.createElement("canvas");
+    if (window.QRMatrix) {
+      window.QRMatrix.drawToCanvas(qrCanvas, enc.shareUrl, { size: 224, margin: 2, ec: "M" });
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(148, 392, 244, 244);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qrCanvas, 158, 402, 224, 224);
+
+    // Footer instruction + compact code
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "14px sans-serif";
+    ctx.fillText("相機掃描 QR 或貼上以下代碼應戰：", 270, 654);
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "11px monospace";
+    ctx.fillText(enc.code.slice(0, 62), 270, 674);
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const caption = `⚔️ 我用【${owner}${f.nameZh}】(戰力 ${f.power}) 向你下戰書！\n貼上對戰碼或打開連結應戰：\n${enc.shareUrl}\n${enc.code}`;
+    try {
+      if (A && typeof A.sharePngDataUrl === "function") {
+        A.sharePngDataUrl(dataUrl, caption);
+        return;
+      }
+    } catch (_) {}
+    // Fallback download in desktop browser preview
+    const link = document.createElement("a");
+    link.href = dataUrl;
+    link.download = `digivice-pvp-${f.speciesId}.png`;
+    link.click();
+    showToast("已產生戰書 QR 圖卡！", 6);
+  }
+
+  function renderPvp() {
+    const pet = state.active;
+    const sp = D.getSpecies(pet.speciesId);
+    let body = "";
+
+    if (pvpTab === "share") {
+      if (!pvpChallengeSeed) pvpChallengeSeed = Math.floor(Math.random() * 900000) + 100000;
+      const enc = D.encodeFighterCode(state, { seed: pvpChallengeSeed });
+      const nick = (state.settings && state.settings.trainerName) || "";
+      if (!enc.ok) {
+        body = `<div class="info-box">${escHtml(enc.msg)}</div>`;
+      } else {
+        const f = enc.fighter;
+        body = `
+          <div class="row" style="align-items:center;">
+            <input class="pvp-input" id="pvpNick" maxlength="12" placeholder="訓練師暱稱（選填）" value="${escHtml(nick)}" />
+            <button class="btn slate sm" id="pvpRoll" style="flex:0 0 auto;">🎲 換場次</button>
+          </div>
+          <div class="pvp-qr-box">
+            <canvas id="pvpQrCanvas"></canvas>
+            <div style="font-size:10px;color:#334155;font-weight:700;">${escHtml(f.nick ? f.nick + " · " : "")}${escHtml(f.nameZh)} · 戰力 ${f.power}</div>
+          </div>
+          <div class="pvp-code-pill" id="pvpCodeText">${escHtml(enc.code)}</div>
+          <div class="row">
+            <button class="btn sm" id="pvpCopy">📋 複製代碼</button>
+            <button class="btn amber sm" id="pvpShareTxt">📤 分享戰書</button>
+            <button class="btn purple sm" id="pvpShareImg">🖼️ QR圖卡</button>
+          </div>`;
+      }
+    } else {
+      const dec = pvpInput.trim() ? D.decodePvpCode(pvpInput) : null;
+      let previewHtml = `<div class="info-box" style="font-size:12px;color:#94a3b8;">貼上朋友傳來的 <b>DMC1:</b> 戰書碼（或連結）即可開戰；<br/>亦可以貼上 <b>DMCR:</b> 戰報碼重播對方勝負！</div>`;
+      if (dec && !dec.ok) {
+        previewHtml = `<div class="info-box" style="border-color:#b91c1c;color:#fca5a5;">⚠️ ${escHtml(dec.msg)}</div>`;
+      } else if (dec && dec.ok && dec.type === "challenge") {
+        const ch = dec.fighter;
+        const myPw = D.getEffectivePower(pet);
+        const myHit = sp.stage >= D.STAGE.CHILD ? Math.max(5, Math.min(95, Math.round(
+          (myPw * 100) / Math.max(1, myPw + ch.power) +
+          ((sp.attr === "Va" && ch.attr === "Vi") || (sp.attr === "Vi" && ch.attr === "Da") || (sp.attr === "Da" && ch.attr === "Va") ? 15
+            : (ch.attr === "Va" && sp.attr === "Vi") || (ch.attr === "Vi" && sp.attr === "Da") || (ch.attr === "Da" && sp.attr === "Va") ? -15 : 0)
+        ))) : 0;
+        previewHtml = `
+          <div class="pvp-card">
+            <img class="pixel" src="../sprites/${escHtml(ch.speciesId)}_l0.png" alt="" />
+            <div class="meta">
+              <b>${escHtml(ch.nick ? ch.nick + " 的 " : "")}${escHtml(ch.nameZh)}</b><span class="pvp-badge">V${ch.ver} ${escHtml(D.ATTR_NAMES[ch.attr] || ch.attr)}</span><br/>
+              戰力 ${ch.power}${ch.clamped ? " (已校驗)" : ""} · 勝率 ${ch.winRate}%<br/>
+              我方戰力 ${myPw} · 預計命中 <b>${myHit}%</b>
+            </div>
+          </div>
+          <div class="pvp-mode-row">
+            <button class="pvp-mode-btn ${!pvpFriendly ? "on" : ""}" id="mOfficial">⚔️ 正式 (扣1DP・計勝率)</button>
+            <button class="pvp-mode-btn ${pvpFriendly ? "on" : ""}" id="mFriendly">🤝 友誼 (免DP・無傷)</button>
+          </div>
+          <button class="btn red" id="pvpFightBtn">⚔️ 立即應戰！</button>`;
+      } else if (dec && dec.ok && dec.type === "report") {
+        const rp = dec.report;
+        const winSide = rp.challengerWin
+          ? `${rp.challengerNick || rp.challengerName} 獲勝`
+          : `${rp.defenderNick || rp.defenderName} 獲勝`;
+        previewHtml = `
+          <div class="pvp-card">
+            <img class="pixel" src="../sprites/${escHtml(rp.challengerId)}_0.png" alt="" />
+            <div class="meta" style="text-align:center;">
+              <b>${rp.friendly ? "友誼戰報" : "正式戰報"}</b><br/>
+              ${escHtml(rp.challengerName)} <b>${rp.challengerHits}-${rp.defenderHits}</b> ${escHtml(rp.defenderName)}<br/>
+              <span style="color:#4ade80;">🏆 ${escHtml(winSide)}</span>
+            </div>
+            <img class="pixel" src="../sprites/${escHtml(rp.defenderId)}_l0.png" alt="" />
+          </div>
+          <button class="btn purple" id="pvpReplayBtn">▶️ 重播此場對戰動畫</button>`;
+      }
+
+      body = `
+        <textarea class="pvp-input" id="pvpBox" placeholder="貼上 DMC1:... 戰書碼、連結，或 DMCR:... 戰報碼">${escHtml(pvpInput)}</textarea>
+        <div class="row">
+          <button class="btn sm" id="pvpPaste">📋 貼上剪貼簿</button>
+          <button class="btn slate sm" id="pvpClear">清空</button>
+        </div>
+        ${previewHtml}`;
+    }
+
+    $("panel").innerHTML = `
+      <div class="tab-row">
+        <button class="tab-btn" id="pvpBackV1">V1 (${state.quests.v1Cleared}/8)</button>
+        <button class="tab-btn" id="pvpBackV2">V2 (${state.quests.v2Cleared}/8)</button>
+        <button class="tab-btn active">⚔️ 對戰QR</button>
+      </div>
+      <div class="tab-row">
+        <button class="tab-btn ${pvpTab === "share" ? "active" : ""}" id="ptShare">📤 我嘅戰書 QR</button>
+        <button class="tab-btn ${pvpTab === "scan" ? "active" : ""}" id="ptScan">📥 挑戰 / 戰報</button>
+      </div>
+      ${body}`;
+
+    $("pvpBackV1").onclick = () => { questVer = 1; setView("adventure"); };
+    $("pvpBackV2").onclick = () => { questVer = 2; setView("adventure"); };
+    $("ptShare").onclick = () => { pvpTab = "share"; vibe("light"); renderPvp(); };
+    $("ptScan").onclick = () => { pvpTab = "scan"; vibe("light"); renderPvp(); };
+
+    if (pvpTab === "share") {
+      const enc = D.encodeFighterCode(state, { seed: pvpChallengeSeed });
+      if (enc.ok && window.QRMatrix && $("pvpQrCanvas")) {
+        window.QRMatrix.drawToCanvas($("pvpQrCanvas"), enc.shareUrl, { size: 172, margin: 2, ec: "M" });
+      }
+      if ($("pvpNick")) {
+        $("pvpNick").onchange = (e) => {
+          state.settings.trainerName = String(e.target.value || "").trim().slice(0, 12);
+          saveState();
+          renderPvp();
+        };
+      }
+      if ($("pvpRoll")) {
+        $("pvpRoll").onclick = () => {
+          pvpChallengeSeed = Math.floor(Math.random() * 900000) + 100000;
+          vibe("light");
+          renderPvp();
+        };
+      }
+      if ($("pvpCopy") && enc.ok) {
+        $("pvpCopy").onclick = () => { vibe("light"); copyText(enc.code, "已複製 DMC1 對戰碼！"); };
+      }
+      if ($("pvpShareTxt") && enc.ok) {
+        $("pvpShareTxt").onclick = () => {
+          const who = enc.fighter.nick ? enc.fighter.nick + " 的 " : "";
+          shareText(`⚔️ 暴龍機 DMC 對戰戰書！\n${who}${enc.fighter.nameZh} [戰力 ${enc.fighter.power}]\n貼上代碼或開連結應戰：\n${enc.shareUrl}\n${enc.code}`);
+        };
+      }
+      if ($("pvpShareImg") && enc.ok) {
+        $("pvpShareImg").onclick = () => { vibe("light"); shareChallengeCardPng(enc); };
+      }
+    } else {
+      const box = $("pvpBox");
+      box.oninput = () => {
+        pvpInput = box.value;
+        // Re-render only when a complete valid code appears or box cleared
+        const trimmed = pvpInput.trim();
+        if (!trimmed || /DMC[1R]:[A-Za-z0-9\-_]+-[0-9a-fA-F]{6}/.test(trimmed)) {
+          renderPvp();
+        }
+      };
+      $("pvpPaste").onclick = () => {
+        const apply = (txt) => {
+          pvpInput = String(txt || "").trim();
+          vibe("light");
+          renderPvp();
+        };
+        if (A && typeof A.readClipboard === "function") {
+          const t = A.readClipboard();
+          if (t) apply(t);
+          else showToast("剪貼簿入面冇文字");
+        } else if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then(apply, () => showToast("請手動貼上代碼"));
+        } else {
+          showToast("請手動貼上代碼");
+        }
+      };
+      $("pvpClear").onclick = () => { pvpInput = ""; vibe("light"); renderPvp(); };
+
+      const dec = pvpInput.trim() ? D.decodePvpCode(pvpInput) : null;
+      if (dec && dec.ok && dec.type === "challenge") {
+        $("mOfficial").onclick = () => { pvpFriendly = false; vibe("light"); renderPvp(); };
+        $("mFriendly").onclick = () => { pvpFriendly = true; vibe("light"); renderPvp(); };
+        $("pvpFightBtn").onclick = () => {
+          const res = D.resolvePvpDuel(state, dec.fighter, { friendly: pvpFriendly, nowMs: Date.now() });
+          if (!res.ok) { vibe("strong"); showToast(res.msg, 8); return; }
+          saveState();
+          renderStage();
+          playPvpDuelAnim({
+            headerLeft: (pvpFriendly ? "🤝 友誼對戰" : "⚔️ 正式對戰"),
+            headerRight: `命中 ${res.pHit}%`,
+            pId: state.active.speciesId,
+            pName: sp.nameZh,
+            pAttr: sp.attr,
+            eId: dec.fighter.speciesId,
+            eName: dec.fighter.nameZh,
+            eAttr: dec.fighter.attr,
+            win: res.win,
+            pHits: res.pHits,
+            eHits: res.eHits,
+            log: res.log,
+            injuredNow: res.injuredNow,
+            reportCode: res.reportCode,
+            reportShareUrl: res.reportShareUrl,
+            isReplay: false,
+          });
+        };
+      } else if (dec && dec.ok && dec.type === "report") {
+        $("pvpReplayBtn").onclick = () => {
+          const rp = dec.report;
+          playPvpDuelAnim({
+            headerLeft: rp.friendly ? "📺 友誼戰報重播" : "📺 正式戰報重播",
+            headerRight: `戰力 ${rp.challengerPower} vs ${rp.defenderPower}`,
+            pId: rp.challengerId,
+            pName: rp.challengerName,
+            pAttr: rp.challengerAttr,
+            eId: rp.defenderId,
+            eName: rp.defenderName,
+            eAttr: rp.defenderAttr,
+            win: rp.challengerWin,
+            pHits: rp.challengerHits,
+            eHits: rp.defenderHits,
+            log: rp.log,
+            injuredNow: false,
+            reportCode: "",
+            isReplay: true,
+          });
+        };
+      }
+    }
+  }
+
+  function playPvpDuelAnim(d) {
+    clearPanelTimers();
+    view = "battle";
+    const bgSrc = "../" + D.resolveBgAsset((state.settings && state.settings.selectedBg) || "grasslands", Date.now());
+    const pProj = projFor(d.pId, d.pAttr), eProj = projFor(d.eId, d.eAttr);
+
+    $("panel").innerHTML = `
+      <div class="panel-hdr"><span>${escHtml(d.headerLeft)}</span><span>${escHtml(d.headerRight)}</span></div>
+      <div class="battle-bar-row">
+        <div class="hit-pills" id="pBars"><div class="hit-pill"></div><div class="hit-pill"></div><div class="hit-pill"></div></div>
+        <span style="font-size:11px;color:#fbbf24;font-weight:700;">${escHtml(d.pName)} VS ${escHtml(d.eName)}</span>
+        <div class="hit-pills" id="eBars"><div class="hit-pill"></div><div class="hit-pill"></div><div class="hit-pill"></div></div>
+      </div>
+      <div class="sub-stage">
+        <img class="stage-bg pixel" src="${bgSrc}" alt="" />
+        <div id="bFlash" class="stage-overlay overlay-flash"></div>
+        <img id="bP" class="pixel" src="../sprites/${escHtml(d.pId)}_0.png" style="position:absolute;width:34%;left:6%;bottom:18%;transition:all 0.1s;" alt="" />
+        <img id="bE" class="pixel" src="../sprites/${escHtml(d.eId)}_l0.png" style="position:absolute;width:34%;right:6%;bottom:18%;transition:all 0.1s;" alt="" />
+        <img id="bPP" class="pixel hidden" src="${pProj}" style="position:absolute;width:13%;left:32%;bottom:32%;" alt="" />
+        <img id="bEP" class="pixel hidden" src="${eProj}" style="position:absolute;width:13%;right:32%;bottom:32%;" alt="" />
+        <img id="bFx" class="pixel hidden" src="../icons/fx_hit.png" style="position:absolute;width:24%;left:38%;bottom:24%;" alt="" />
+        <div id="bLog" class="stage-strip">READY!</div>
+      </div>
+      <div id="pvpEndArea" class="row"><button class="btn" id="bBtn">略過動畫 ⏭</button></div>`;
+
+    const setBars = (ph, eh) => {
+      const pKids = $("pBars")?.children, eKids = $("eBars")?.children;
+      if (!pKids || !eKids) return;
+      for (let i = 0; i < 3; i += 1) {
+        pKids[i].className = "hit-pill" + (i < ph ? " p-on" : "");
+        eKids[2 - i].className = "hit-pill" + (i < eh ? " e-on" : "");
+      }
+    };
+
+    const finish = () => {
+      clearPanelTimers();
+      setBars(d.pHits, d.eHits);
+      const bPP = $("bPP"), bEP = $("bEP"), bFx = $("bFx"), bFl = $("bFlash"), bP = $("bP"), bE = $("bE");
+      if (bPP) bPP.classList.add("hidden"); if (bEP) bEP.classList.add("hidden");
+      if (bFx) bFx.classList.add("hidden"); if (bFl) bFl.style.opacity = "0";
+      if (bP && bE) {
+        bP.src = "../" + D.resolveSpriteSrc(d.pId, { pose: d.win ? "happy" : "" });
+        bE.src = "../" + D.resolveSpriteSrc(d.eId, { facing: -1, frame: d.win ? 0 : 1 });
+        bP.style.bottom = d.win ? "24%" : "12%";
+        bE.style.bottom = d.win ? "12%" : "24%";
+      }
+      const logEl = $("bLog"), endArea = $("pvpEndArea");
+      if (d.isReplay) {
+        logEl.textContent = (d.win ? `🏆 ${d.pName} 勝` : `🏆 ${d.eName} 勝`) + ` (${d.pHits}-${d.eHits})`;
+        endArea.innerHTML = `<button class="btn" id="pvpDoneBtn">返回對戰QR</button>`;
+        $("pvpDoneBtn").onclick = () => setView("pvp");
+      } else {
+        logEl.textContent = d.win
+          ? (d.injuredNow ? `🏆 勝利但受傷 (${d.pHits}-${d.eHits})` : `🏆 勝利！(${d.pHits}-${d.eHits})`)
+          : (d.injuredNow ? `💔 落敗且受傷 (${d.pHits}-${d.eHits})` : `💔 落敗… (${d.pHits}-${d.eHits})`);
+        endArea.innerHTML = `
+          <button class="btn amber sm" id="pvpSendRep">📤 回傳戰報碼</button>
+          <button class="btn sm" id="pvpDoneBtn">返回</button>`;
+        $("pvpSendRep").onclick = () => {
+          shareText(`📊 暴龍機 DMC 戰報回傳！\n${d.pName} ${d.pHits}-${d.eHits} ${d.eName}（${d.win ? d.pName + " 勝" : d.eName + " 勝"}）\n貼上 DMCR 碼或開連結重播：\n${d.reportShareUrl}\n${d.reportCode}`);
+        };
+        $("pvpDoneBtn").onclick = () => setView("pvp");
+      }
+    };
+
+    $("bBtn").onclick = finish;
+    let logIdx = 0, sub = 0;
+    battleTimer = setInterval(() => {
+      if (logIdx >= d.log.length) { vibe(d.win ? "notify" : "strong"); finish(); return; }
+      const step = d.log[logIdx];
+      const bP = $("bP"), bE = $("bE"), bPP = $("bPP"), bEP = $("bEP"), bFx = $("bFx"), bFl = $("bFlash"), bLog = $("bLog");
+      if (!bP) { clearPanelTimers(); return; }
+      if (sub === 0) {
+        bFl.style.opacity = "0"; bFx.classList.add("hidden");
+        bP.src = "../" + D.resolveSpriteSrc(d.pId, { pose: "atk" }); bP.style.left = "14%";
+        bE.src = "../" + D.resolveSpriteSrc(d.eId, { facing: -1, pose: "atk" }); bE.style.right = "14%";
+        bPP.classList.remove("hidden"); bEP.classList.remove("hidden");
+        bPP.style.left = "32%"; bEP.style.right = "32%";
+        bLog.textContent = "第 " + step.turn + " 回合：雙方出招！";
+      } else if (sub <= 3) {
+        const p = 32 + sub * 11;
+        bPP.style.left = p + "%"; bEP.style.right = p + "%";
+      } else if (sub === 4) {
+        bPP.classList.add("hidden"); bEP.classList.add("hidden");
+        setBars(step.pHits, step.eHits);
+        bFx.classList.remove("hidden");
+        if (step.pLand && step.eLand) {
+          bFx.src = "../icons/fx_clash.png"; bFx.style.left = "38%";
+          bFl.style.background = "#ffffff"; bFl.style.opacity = "0.55"; vibe("strong");
+          bLog.textContent = "⚡ 雙方互擊！(" + step.pHits + "-" + step.eHits + ")";
+        } else if (step.pLand) {
+          bFx.src = "../icons/fx_hit.png"; bFx.style.left = "62%";
+          bFl.style.background = "#fbbf24"; bFl.style.opacity = "0.35"; vibe("light");
+          bLog.textContent = `💥 ${d.pName} 命中！(${step.pHits}-${step.eHits})`;
+        } else if (step.eLand) {
+          bFx.src = "../icons/fx_hit.png"; bFx.style.left = "14%";
+          bFl.style.background = "#ef4444"; bFl.style.opacity = "0.4"; vibe("strong");
+          bLog.textContent = `💢 ${d.eName} 命中！(${step.pHits}-${step.eHits})`;
+        } else {
+          bFx.src = "../icons/fx_guard.png"; bFx.style.left = "38%";
+          bLog.textContent = "💨 雙方閃避！";
+        }
+      } else if (sub === 5) {
+        bFl.style.opacity = "0"; bFx.classList.add("hidden");
+        bP.style.left = "6%"; bE.style.right = "6%";
+        bP.src = "../sprites/" + d.pId + "_0.png"; bE.src = "../sprites/" + d.eId + "_l0.png";
+      }
+      sub += 1;
+      if (sub >= 6) { sub = 0; logIdx += 1; }
+    }, 125);
   }
 
   function startBattle(qVer, areaNum, roundIdx) {
@@ -845,15 +1299,29 @@
     renderStage();
   };
 
+  window.onPvpCodeReceived = (raw) => {
+    const code = D.extractPvpCode(raw);
+    if (!code) return;
+    pvpInput = code;
+    pvpTab = "scan";
+    setView("pvp");
+    showToast("⚔️ 已載入對戰碼！", 6);
+  };
+
   window.onAndroidResume = () => {
     loadState();
     renderStage();
+    if (A && typeof A.consumePendingPvpCode === "function") {
+      const pending = A.consumePendingPvpCode();
+      if (pending) { window.onPvpCodeReceived(pending); return; }
+    }
     if (view === "status") renderStatus();
     else if (view === "feed") renderFeed();
     else if (view === "lights") renderLights();
   };
 
   window.__handleAndroidBack = () => {
+    if (view === "pvp") { setView("adventure"); return true; }
     if (view !== "status") { setView("status"); return true; }
     return false;
   };
@@ -861,7 +1329,20 @@
   // Boot & 500ms behavior/simulation loop
   loadState();
   renderStage();
-  setView("status");
+  let bootCode = "";
+  try {
+    if (A && typeof A.consumePendingPvpCode === "function") bootCode = A.consumePendingPvpCode() || "";
+    if (!bootCode && window.location && window.location.search) {
+      bootCode = D.extractPvpCode(window.location.search) || "";
+    }
+  } catch (_) {}
+  if (bootCode && /^DMC[1R]:/.test(bootCode)) {
+    pvpInput = bootCode;
+    pvpTab = "scan";
+    setView("pvp");
+  } else {
+    setView("status");
+  }
 
   setInterval(() => {
     tickCount += 1;

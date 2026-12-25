@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/android-app/app/src/main"
-OUT_APK="$ROOT/docs/packages/trex3-digivice-android-v2.apk"
+OUT_APK="$ROOT/docs/packages/trex3-digivice-android-v3.apk"
 BUILD_TMP="$(mktemp -d /tmp/dmc-android-XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
 
@@ -13,6 +13,7 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 
 node "$ROOT/scripts/sync_android.mjs"
 node -c "$APP_DIR/assets/web/shared_bundle.js"
+node -c "$APP_DIR/assets/web/qr_lib.js"
 node -c "$APP_DIR/assets/web/app.js"
 
 mkdir -p "$BUILD_TMP/gen" "$BUILD_TMP/classes" "$BUILD_TMP/dex" "$ROOT/docs/packages"
@@ -28,8 +29,8 @@ echo "[2/6] aapt2 link resources + assets + manifest..."
   --java "$BUILD_TMP/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 2 \
-  --version-name "2.1.0" \
+  --version-code 3 \
+  --version-name "2.2.0" \
   -o "$BUILD_TMP/unaligned.apk" \
   "$BUILD_TMP/res.zip"
 

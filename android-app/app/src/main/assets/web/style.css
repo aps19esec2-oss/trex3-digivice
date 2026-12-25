@@ -152,4 +152,39 @@ html, body {
 .hit-pill { width: 22px; height: 10px; border-radius: 5px; background: #1e293b; }
 .hit-pill.p-on { background: #4ade80; }
 .hit-pill.e-on { background: #f43f5e; }
+.pvp-qr-box {
+  background: #ffffff; border-radius: 12px; padding: 7px 10px 6px; margin: 0 auto;
+  display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+  border: 2px solid #38bdf8;
+}
+.pvp-qr-box canvas { display: block; width: 132px; height: 132px; image-rendering: pixelated; }
+.pvp-code-pill {
+  font-family: ui-monospace, monospace; font-size: 10px; color: #93c5fd;
+  background: #071020; border: 1px solid #1e3a5f; border-radius: 8px;
+  padding: 6px 8px; word-break: break-all; text-align: center; user-select: text;
+}
+.pvp-input {
+  width: 100%; border-radius: 10px; border: 1.5px solid #243b5c;
+  background: #071020; color: #f8fafc; font-size: 12px; padding: 8px 10px;
+  font-family: ui-monospace, monospace; outline: none; user-select: text;
+}
+.pvp-input:focus { border-color: #38bdf8; }
+textarea.pvp-input { min-height: 62px; resize: none; }
+.pvp-card {
+  display: flex; align-items: center; gap: 10px;
+  background: #0f1b33; border: 1.5px solid #334e70; border-radius: 12px; padding: 8px 10px;
+}
+.pvp-card img { width: 58px; height: 58px; flex-shrink: 0; }
+.pvp-card .meta { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; }
+.pvp-card .meta b { color: #fde047; font-size: 13px; }
+.pvp-badge {
+  display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px;
+  border-radius: 999px; background: #1e3a5f; color: #7dd3fc; margin-left: 4px;
+}
+.pvp-mode-row { display: flex; gap: 6px; }
+.pvp-mode-btn {
+  flex: 1; border: 1.5px solid #243b5c; border-radius: 10px; padding: 7px 6px;
+  background: #0f1b33; color: #94a3b8; font-size: 11px; font-weight: 700;
+}
+.pvp-mode-btn.on { background: #1e3a5f; border-color: #38bdf8; color: #fff; }
 .hidden { display: none !important; }

@@ -23,7 +23,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="digivice" android:host="pvp" />
+            </intent-filter>
         </activity>
+
+        <!-- Zero-dependency provider for sharing PvP QR challenge card PNGs -->
+        <provider
+            android:name=".ShareFileProvider"
+            android:authorities="com.trexdigivice.dmc.shareprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- Interactive Android Home Screen Widget -->
         <receiver

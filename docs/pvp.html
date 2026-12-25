@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>暴龍機 DMC · 對戰戰書 / 戰報</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 18px 14px 32px;
+      background: #050914; color: #f1f5f9;
+      font-family: system-ui, -apple-system, "Noto Sans TC", "PingFang HK", sans-serif;
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    }
+    .card {
+      width: 100%; max-width: 420px; background: #0a1222;
+      border: 2px solid #334e70; border-radius: 20px; padding: 18px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.65); text-align: center;
+    }
+    .card.v1 { border-color: #ef4444; }
+    .card.v2 { border-color: #38bdf8; }
+    h1 { margin: 0 0 6px; font-size: 20px; color: #fde047; }
+    .sub { font-size: 13px; color: #94a3b8; margin-bottom: 14px; }
+    .stage {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      background: linear-gradient(180deg, #0d1f3c 0%, #0d2b22 100%);
+      border: 2px solid #243b5c; border-radius: 14px; padding: 16px 10px; margin-bottom: 14px;
+    }
+    .stage img { width: 104px; height: 104px; image-rendering: pixelated; }
+    .vs { font-size: 18px; font-weight: 800; color: #fbbf24; }
+    .stats { font-size: 14px; line-height: 1.65; margin-bottom: 14px; }
+    .stats b { color: #fde047; font-size: 17px; }
+    .code-box {
+      font-family: ui-monospace, monospace; font-size: 11px; color: #93c5fd;
+      background: #071020; border: 1px solid #1e3a5f; border-radius: 10px;
+      padding: 8px; word-break: break-all; margin-bottom: 14px; user-select: all;
+    }
+    .btn {
+      display: block; width: 100%; border: 0; border-radius: 12px;
+      padding: 12px; font-size: 15px; font-weight: 700; color: #fff;
+      text-decoration: none; cursor: pointer; margin-bottom: 9px;
+    }
+    .btn.primary { background: #dc2626; }
+    .btn.copy { background: #0284c7; }
+    .btn.apk { background: #059669; }
+    .btn.alt { background: #334155; font-size: 13px; padding: 10px; }
+    .links { margin-top: 12px; font-size: 12px; color: #94a3b8; display: flex; justify-content: space-between; }
+    .links a { color: #7dd3fc; text-decoration: none; }
+    .toast { font-size: 12px; color: #4ade80; min-height: 18px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <h1>⚔️ 暴龍機 DMC 對戰系統</h1>
+    <div class="sub">正在解析對戰碼…</div>
+  </div>
+
+  <script src="./pvp_assets/shared_bundle.js"></script>
+  <script>
+    (function () {
+      const D = window.DMC;
+      const card = document.getElementById('card');
+      const raw = window.location.search || '';
+      const code = D.extractPvpCode(raw);
+
+      function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function wireCopy(val) {
+        const btn = document.getElementById('copyBtn');
+        const toast = document.getElementById('toast');
+        if (!btn) return;
+        btn.onclick = () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).then(
+              () => { toast.textContent = '✅ 已複製！返 App → 對戰QR → 挑戰/戰報 貼上即可'; },
+              () => { toast.textContent = '請長按上方代碼手動複製'; }
+            );
+          } else {
+            toast.textContent = '請長按上方代碼手動複製';
+          }
+        };
+      }
+
+      if (!code || !/^DMC[1R]:/.test(code)) {
+        card.innerHTML = `
+          <h1>⚔️ 暴龍機 DMC 對戰 QR</h1>
+          <div class="sub">掃描朋友嘅戰書 QR 或貼上 <code>DMC1:</code> / <code>DMCR:</code> 代碼即可跨機對戰！</div>
+          <a class="btn apk" href="./android.html">⬇ 下載 Android 版 APK（支援 3 鍵桌面小工具）</a>
+          <div class="links"><a href="./index.html">⌚ 手錶版 QR</a><a href="./gallery.html">🖼️ 圖像庫</a></div>`;
+        return;
+      }
+
+      const dec = D.decodePvpCode(code);
+      if (!dec.ok) {
+        card.innerHTML = `
+          <h1>⚠️ 對戰碼無法解析</h1>
+          <div class="sub">${esc(dec.msg)}</div>
+          <div class="code-box">${esc(code)}</div>
+          <a class="btn apk" href="./android.html">⬇ 下載 Android 版 APK</a>`;
+        return;
+      }
+
+      const deepLink = D.makePvpDeepLink(dec.code);
+
+      if (dec.type === 'challenge') {
+        const f = dec.fighter;
+        card.className = 'card ' + (f.ver === 2 ? 'v2' : 'v1');
+        const who = f.nick ? esc(f.nick) + ' 的 ' : '';
+        const subText = f.nick ? esc(f.nick) + ' 向你發起 3 回合對決' : '有訓練師向你發起 3 回合對決';
+        card.innerHTML = `
+          <h1>⚔️ 收到對戰戰書！</h1>
+          <div class="sub">${subText}</div>
+          <div class="stage"><img src="./pvp_assets/sprites/${esc(f.speciesId)}_0.png" alt="${esc(f.nameZh)}" /></div>
+          <div class="stats">
+            <b>${who}${esc(f.nameZh)}</b><br/>
+            Ver.${f.ver} · ${esc(D.STAGE_NAMES[f.stage] || '')} · [${esc(D.ATTR_NAMES[f.attr] || f.attr)}]<br/>
+            戰力 <b>${f.power}</b> · 勝率 ${f.winRate}% (${f.wins}/${f.battles})
+          </div>
+          <div class="code-box">${esc(dec.code)}</div>
+          <a class="btn primary" href="${esc(deepLink)}">⚔️ 開啟 暴龍機 App 立即應戰</a>
+          <button class="btn copy" id="copyBtn">📋 複製對戰碼</button>
+          <a class="btn apk" href="./android.html">⬇ 未裝 App？下載 Android APK</a>
+          <div class="toast" id="toast"></div>
+          <div class="links"><a href="./index.html">⌚ 手錶版 QR</a><a href="./gallery.html">🖼️ 圖像庫</a></div>`;
+        wireCopy(dec.code);
+      } else {
+        const r = dec.report;
+        card.className = 'card v2';
+        const winTxt = r.challengerWin ? (r.challengerNick || r.challengerName) + ' 獲勝！' : (r.defenderNick || r.defenderName) + ' 獲勝！';
+        card.innerHTML = `
+          <h1>📊 ${r.friendly ? '友誼' : '正式'}對戰戰報</h1>
+          <div class="sub">確定性種子驗證通過 · 🏆 ${esc(winTxt)}</div>
+          <div class="stage">
+            <img src="./pvp_assets/sprites/${esc(r.challengerId)}_0.png" alt="${esc(r.challengerName)}" />
+            <div class="vs">${r.challengerHits} - ${r.defenderHits}</div>
+            <img src="./pvp_assets/sprites/${esc(r.defenderId)}_0.png" style="transform:scaleX(-1);" alt="${esc(r.defenderName)}" />
+          </div>
+          <div class="stats">
+            <b>${esc(r.challengerName)}</b> (${r.challengerPower}) VS <b>${esc(r.defenderName)}</b> (${r.defenderPower})
+          </div>
+          <div class="code-box">${esc(dec.code)}</div>
+          <a class="btn primary" href="${esc(deepLink)}">▶️ 開啟 App 重播戰鬥動畫</a>
+          <button class="btn copy" id="copyBtn">📋 複製戰報碼</button>
+          <a class="btn alt" href="./android.html">下載 Android 版 App</a>
+          <div class="toast" id="toast"></div>`;
+        wireCopy(dec.code);
+      }
+    })();
+  </script>
+</body>
+</html>

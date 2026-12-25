@@ -4,22 +4,29 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
 
 /**
  * Full-screen mobile DMC Ver.1 & Ver.2 handheld app powered by the exact shared JS engine.
@@ -30,11 +37,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     private SensorManager sensorManager;
     private Sensor stepSensor;
     private volatile int lastSteps = 0;
+    private volatile String pendingPvpCode = "";
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        capturePvpIntent(getIntent());
 
         AlertAlarmReceiver.ensureChannel(this);
         AlertAlarmReceiver.schedule(this);
@@ -67,6 +77,31 @@ public class MainActivity extends Activity implements SensorEventListener {
         setContentView(webView);
 
         webView.loadUrl("file:///android_asset/web/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        capturePvpIntent(intent);
+        if (webView != null && pendingPvpCode != null && !pendingPvpCode.isEmpty()) {
+            String code = pendingPvpCode;
+            pendingPvpCode = "";
+            String safe = code.replace("\\", "\\\\").replace("'", "\\'");
+            webView.evaluateJavascript("if (window.onPvpCodeReceived) window.onPvpCodeReceived('" + safe + "');", null);
+        }
+    }
+
+    private void capturePvpIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if ("digivice".equals(data.getScheme()) && "pvp".equals(data.getHost())) {
+            String c = data.getQueryParameter("c");
+            if (c == null || c.isEmpty()) c = data.getQueryParameter("code");
+            if (c != null && !c.isEmpty()) {
+                pendingPvpCode = c.trim();
+            }
+        }
     }
 
     @Override
@@ -139,6 +174,79 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         @JavascriptInterface
+        public String consumePendingPvpCode() {
+            String code = pendingPvpCode;
+            pendingPvpCode = "";
+            return code != null ? code : "";
+        }
+
+        @JavascriptInterface
+        public void copyText(String text) {
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("DMC_PVP", text != null ? text : ""));
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public String readClipboard() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                    CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
+                    return cs != null ? cs.toString() : "";
+                }
+            } catch (Exception ignored) {}
+            return "";
+        }
+
+        @JavascriptInterface
+        public void shareText(String text) {
+            runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_TEXT, text != null ? text : "");
+                    startActivity(Intent.createChooser(send, "分享暴龍機對戰碼"));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "無法開啟分享選單", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void sharePngDataUrl(String dataUrl, String caption) {
+            runOnUiThread(() -> {
+                try {
+                    if (dataUrl == null || !dataUrl.contains(",")) return;
+                    String b64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
+                    byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                    File shareDir = new File(getCacheDir(), "pvp_share");
+                    if (!shareDir.exists()) shareDir.mkdirs();
+                    File out = new File(shareDir, "dmc_challenge.png");
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        fos.write(bytes);
+                    }
+                    Uri uri = Uri.parse("content://" + ShareFileProvider.AUTHORITY + "/dmc_challenge.png");
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("image/png");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    if (caption != null && !caption.isEmpty()) {
+                        send.putExtra(Intent.EXTRA_TEXT, caption);
+                    }
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "分享暴龍機戰書 QR 圖卡"));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "無法分享圖卡，請改用文字分享", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void vibrate(String kind) {
             try {
                 Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -184,7 +292,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         @JavascriptInterface
         public String getAppVersion() {
-            return "v2.0.16 (Android)";
+            return "v2.2.0 (Android)";
         }
     }
 }
