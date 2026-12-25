@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Digivice" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#050914</item>
+        <item name="android:statusBarColor">#050914</item>
+        <item name="android:navigationBarColor">#050914</item>
+        <item name="android:colorPrimary">#38BDF8</item>
+        <item name="android:colorAccent">#FDE047</item>
+    </style>
+</resources>

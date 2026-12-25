@@ -2,4 +2,6 @@ node_modules/
 watch-app/dist/
 watchface/dist/
 scripts/sprites.json
+android-app/debug.keystore
+android-app/local.properties
 .DS_Store

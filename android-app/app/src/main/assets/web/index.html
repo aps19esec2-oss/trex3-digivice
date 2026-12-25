@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>暴龍機 DMC Ver.1 &amp; Ver.2</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Top HUD -->
+    <div class="topbar">
+      <span id="hudLeft">--:-- · V1 · EGG</span>
+      <span class="pill" id="hudRight">0 步</span>
+    </div>
+
+    <!-- Live Stage (always visible on home view) -->
+    <div class="stage-card" id="mainStage">
+      <img id="stageBg" class="stage-bg pixel" src="../bgs/grasslands_day.png" alt="" />
+      <div id="darkOverlay" class="stage-overlay overlay-dark"></div>
+      <div id="frostOverlay" class="stage-overlay overlay-frost"></div>
+      <div id="evoFlash" class="stage-overlay overlay-flash"></div>
+      <div id="flushWave" class="flush-wave"></div>
+      <div id="stageName" class="stage-name">Ver.1 數碼蛋</div>
+      <img id="petSprite" class="pet-sprite pixel" src="../sprites/egg_v1_0.png" alt="Digimon" />
+      <img id="heartIcon" class="icon-heart pixel" src="../icons/heart_on.png" alt="" />
+      <img id="stateIcon" class="stage-icon icon-state pixel" src="../icons/zzz.png" alt="" />
+      <img id="alertIcon" class="stage-icon icon-alert pixel" src="../icons/alert.png" alt="" />
+      <img id="poopIcon" class="stage-icon icon-poop pixel" src="../icons/poop.png" alt="" />
+      <div id="poopCount" class="poop-count"></div>
+      <div id="stageStrip" class="stage-strip">孵化準備中…</div>
+    </div>
+
+    <div id="toastBar" class="toast-bar">輕觸怪獸摸頭 · 雙擊睇狀態</div>
+
+    <!-- 8 Classic DMC Action Buttons -->
+    <div class="action-grid" id="actionGrid">
+      <button class="act-btn" data-act="status"><img class="pixel" src="../icons/icon_status.png" alt="" />狀態</button>
+      <button class="act-btn" data-act="feed"><img class="pixel" src="../icons/icon_feed.png" alt="" />餵食</button>
+      <button class="act-btn" data-act="train"><img class="pixel" src="../icons/icon_train.png" alt="" />訓練</button>
+      <button class="act-btn" data-act="adventure"><img class="pixel" src="../icons/icon_battle.png" alt="" />關卡</button>
+      <button class="act-btn" data-act="clean"><img class="pixel" src="../icons/icon_clean.png" alt="" />沖水</button>
+      <button class="act-btn" data-act="lights"><img class="pixel" src="../icons/icon_light.png" alt="" />燈凍備</button>
+      <button class="act-btn" data-act="heal"><img class="pixel" src="../icons/icon_heal.png" alt="" />醫治</button>
+      <button class="act-btn" data-act="dex"><img class="pixel" src="../icons/icon_dex.png" alt="" />圖鑑</button>
+    </div>
+
+    <!-- Sub-view Panel -->
+    <div class="panel" id="panel"></div>
+  </div>
+
+  <script src="./shared_bundle.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
