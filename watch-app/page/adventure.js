@@ -11,7 +11,7 @@ import { push, back } from '@zos/router'
 import { getAppState, saveState, vibe } from '../utils/bridge'
 import { getEffectivePower, canJogress, triggerJogress } from '../utils/engine'
 import { getSpecies, STAGE, ATTR_NAMES } from '../utils/species'
-import { getQuestAreas, BACKGROUNDS } from '../utils/quests'
+import { getQuestAreas, BACKGROUNDS, resolveBgAsset } from '../utils/quests'
 
 Page({
   state: {
@@ -29,6 +29,25 @@ Page({
     this.state.areaIdx = Math.min(7, Math.max(0, cleared))
 
     createWidget(widget.IMG, { x: 0, y: 0, w: 480, h: 480, src: 'bg_app.png' })
+
+    const initBg = (st.settings && st.settings.selectedBg) || 'grasslands'
+    this.state.widgets.stageBg = createWidget(widget.IMG, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      auto_scale: true,
+      src: resolveBgAsset(initBg, Date.now()),
+    })
+    createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 14,
+      color: 0x050914,
+      alpha: 130,
+    })
 
     // Version tabs (Ver.1 / Ver.2)
     this.state.widgets.tabV1 = createWidget(widget.BUTTON, {
@@ -290,6 +309,18 @@ Page({
     const bgReward = area.unlockBg && BACKGROUNDS[area.unlockBg]
       ? `解鎖背景：${BACKGROUNDS[area.unlockBg].nameZh}`
       : '通關無額外背景'
+
+    const areaBg = area.unlockBg || (this.state.questVersion === 2 ? 'desert' : 'grasslands')
+    if (this.state.widgets.stageBg) {
+      this.state.widgets.stageBg.setProperty(prop.MORE, {
+        x: 62,
+        y: 140,
+        w: 356,
+        h: 196,
+        auto_scale: true,
+        src: resolveBgAsset(areaBg, Date.now()),
+      })
+    }
 
     this.state.widgets.tabV1.setProperty(prop.MORE, {
       x: 92,

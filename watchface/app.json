@@ -5,8 +5,8 @@
     "appName": "T-Rex Digivice Face",
     "appType": "watchface",
     "version": {
-      "code": 17,
-      "name": "2.0.14"
+      "code": 18,
+      "name": "2.0.15"
     },
     "icon": "icon.png",
     "vender": "TRexDigivice",

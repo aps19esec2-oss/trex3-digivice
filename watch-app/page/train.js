@@ -15,7 +15,9 @@ import {
   getNextV1TrainPattern,
   finishV1Training,
   finishV2Training,
+  resolveSpriteSrc,
 } from '../utils/engine'
+import { resolveBgAsset } from '../utils/quests'
 
 Page({
   state: {
@@ -47,6 +49,26 @@ Page({
     this.state.version = st.active.version === 2 ? 2 : 1
 
     createWidget(widget.IMG, { x: 0, y: 0, w: 480, h: 480, src: 'bg_app.png' })
+
+    // Dynamic DMC stage background behind training area
+    const bgId = (st.settings && st.settings.selectedBg) || 'grasslands'
+    createWidget(widget.IMG, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      auto_scale: true,
+      src: resolveBgAsset(bgId, Date.now()),
+    })
+    createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 14,
+      color: 0x050914,
+      alpha: 115,
+    })
 
     if (this.state.version === 2) {
       this.buildV2(st)
@@ -223,16 +245,31 @@ Page({
     this.state.v1Choices += choice
     if (hit) this.state.v1Hits += 1
 
+    const isDone = this.state.v1Choices.length >= 5
+    let res = null
+    if (isDone) {
+      this.state.v1Done = true
+      res = finishV1Training(st, this.state.v1Choices, Date.now())
+      saveState(st)
+    }
+
+    const pose = isDone ? (res.success ? 'happy' : '') : 'atk'
+    const lungeX = !isDone && hit ? 10 : 0
+    const hopY = isDone && res.success ? -8 : !isDone && hit ? -6 : 0
     this.state.widgets.pet.setProperty(prop.MORE, {
-      x: 176,
-      y: 112,
+      x: 176 + lungeX,
+      y: 112 + hopY,
       w: 128,
       h: 128,
       auto_scale: true,
-      src: `sprites/${st.active.speciesId}_${idx % 2 === 0 ? 1 : 0}.png`,
+      src: resolveSpriteSrc(st.active.speciesId, {
+        stage: st.active.stage,
+        pose,
+        frame: idx % 2 === 0 ? 1 : 0,
+      }),
     })
 
-    if (this.state.v1Choices.length < 5) {
+    if (!isDone) {
       vibe(fromKey ? 'double' : hit ? 'light' : 'strong')
       const nextR = this.state.v1Choices.length + 1
       this.state.widgets.v1Round.setProperty(
@@ -244,9 +281,6 @@ Page({
         hit ? '💥 漂亮命中！繼續進攻' : '🛡️ 被防禦了！換個角度'
       )
     } else {
-      this.state.v1Done = true
-      const res = finishV1Training(st, this.state.v1Choices, Date.now())
-      saveState(st)
       vibe(res.success ? 'notify' : fromKey ? 'double' : 'strong')
       this.state.widgets.v1Round.setProperty(
         prop.TEXT,
@@ -452,12 +486,15 @@ Page({
     saveState(st)
     vibe(res.success ? 'notify' : fromKey ? 'double' : 'strong')
     this.state.widgets.pet.setProperty(prop.MORE, {
-      x: 176,
-      y: 84,
+      x: 176 + (res.success ? 0 : 8),
+      y: 84 + (res.success ? -8 : 0),
       w: 128,
       h: 128,
       auto_scale: true,
-      src: `sprites/${st.active.speciesId}_1.png`,
+      src: resolveSpriteSrc(st.active.speciesId, {
+        stage: st.active.stage,
+        pose: res.success ? 'happy' : 'atk',
+      }),
     })
     this.state.widgets.v2Log.setProperty(prop.TEXT, res.msg)
     this.state.widgets.v2Btn.setProperty(prop.TEXT, '🔄 再訓練')

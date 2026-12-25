@@ -1232,3 +1232,26 @@ export function stepBehavior(beh, pet, opts = {}, rng = Math.random) {
   return b;
 }
 
+// Resolve Plan C sprite asset path with egg safety & left/right facing fallback
+export function resolveSpriteSrc(speciesId, opts = {}) {
+  const id = typeof speciesId === 'string' && speciesId ? speciesId : 'greymon';
+  const isEgg = id.indexOf('egg_') === 0 || opts.stage === 0;
+  const facing = opts.facing < 0 ? -1 : 1;
+  const side = facing < 0 ? 'l' : '';
+  const frame = opts.frame ? 1 : 0;
+  const pose = opts.pose || '';
+
+  if (isEgg) {
+    return `sprites/${id}_${side}${frame}.png`;
+  }
+  if (pose === 'atk') {
+    return facing < 0 ? `sprites/${id}_latk.png` : `sprites/${id}_atk.png`;
+  }
+  if (pose === 'happy') {
+    return `sprites/${id}_hap.png`;
+  }
+  if (pose === 'sleep') {
+    return `sprites/${id}_slp.png`;
+  }
+  return `sprites/${id}_${side}${frame}.png`;
+}

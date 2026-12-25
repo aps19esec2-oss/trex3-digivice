@@ -27,6 +27,7 @@ import {
   createBehaviorState,
   triggerHappyBehavior,
   stepBehavior,
+  resolveSpriteSrc,
 } from '../utils/engine'
 import { getSpecies, STAGE, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../utils/species'
 import { resolveBgAsset } from '../utils/quests'
@@ -49,6 +50,10 @@ Page({
     tickCounter: 0,
     beh: null,
     lastTapMs: 0,
+    flushTimer: null,
+    flushStep: -1,
+    evoTimer: null,
+    evoAnim: null,
     toastText: '',
     toastTicks: 0,
     timerId: null,
@@ -217,6 +222,41 @@ Page({
       src: 'icons/heart_on.png',
     })
     this.state.widgets.heartIcon.setProperty(prop.VISIBLE, false)
+
+    // Plan B: Flushing water wave sweep across stage
+    this.state.widgets.flushWave = createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 140,
+      w: 24,
+      h: 196,
+      radius: 6,
+      color: 0x38bdf8,
+      alpha: 190,
+    })
+    this.state.widgets.flushWave.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.flushFoam = createWidget(widget.FILL_RECT, {
+      x: 82,
+      y: 140,
+      w: 8,
+      h: 196,
+      radius: 4,
+      color: 0xe0f2fe,
+      alpha: 230,
+    })
+    this.state.widgets.flushFoam.setProperty(prop.VISIBLE, false)
+
+    // Plan B: Evolution / hatch silhouette flash overlay
+    this.state.widgets.evoFlash = createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 16,
+      color: 0xe0f2fe,
+      alpha: 0,
+    })
+    this.state.widgets.evoFlash.setProperty(prop.VISIBLE, false)
 
     // Status icon overlays inside stage outer corners
     this.state.widgets.alertIcon = createWidget(widget.IMG, {
@@ -391,6 +431,7 @@ Page({
       saveState(st)
       vibe(res.ok ? 'light' : 'strong')
       if (res.ok && res.cleaned > 0) {
+        this.startFlushAnim()
         triggerHappyBehavior(this.state.beh, 6)
       }
       this.showToast(res.msg)
@@ -419,12 +460,87 @@ Page({
     }
   },
 
+  clearFlushAnim() {
+    if (this.state.flushTimer !== null) {
+      clearInterval(this.state.flushTimer)
+      this.state.flushTimer = null
+    }
+    this.state.flushStep = -1
+    if (this.state.widgets.flushWave) {
+      this.state.widgets.flushWave.setProperty(prop.VISIBLE, false)
+    }
+    if (this.state.widgets.flushFoam) {
+      this.state.widgets.flushFoam.setProperty(prop.VISIBLE, false)
+    }
+  },
+
+  startFlushAnim() {
+    this.clearFlushAnim()
+    this.state.flushStep = 0
+    this.state.flushTimer = setInterval(() => {
+      const s = this.state.flushStep
+      this.state.flushStep += 1
+      if (s >= 8) {
+        this.clearFlushAnim()
+        return
+      }
+      const x = Math.round(62 + (s * 332) / 7)
+      this.state.widgets.flushWave.setProperty(prop.MORE, {
+        x, y: 140, w: 28, h: 196, radius: 6, color: 0x38bdf8, alpha: 190,
+      })
+      this.state.widgets.flushFoam.setProperty(prop.MORE, {
+        x: Math.min(410, x + 22), y: 140, w: 8, h: 196, radius: 4, color: 0xe0f2fe, alpha: 235,
+      })
+      this.state.widgets.flushWave.setProperty(prop.VISIBLE, true)
+      this.state.widgets.flushFoam.setProperty(prop.VISIBLE, true)
+    }, 95)
+  },
+
+  clearEvoAnim() {
+    if (this.state.evoTimer !== null) {
+      clearInterval(this.state.evoTimer)
+      this.state.evoTimer = null
+    }
+    this.state.evoAnim = null
+    if (this.state.widgets.evoFlash) {
+      this.state.widgets.evoFlash.setProperty(prop.VISIBLE, false)
+    }
+  },
+
+  startEvoAnim(fromId, toId, isHatch = false) {
+    if (!toId) return
+    this.clearEvoAnim()
+    this.state.evoAnim = { fromId: fromId || toId, toId, isHatch, step: 0 }
+    this.state.evoTimer = setInterval(() => {
+      if (!this.state.evoAnim) {
+        this.clearEvoAnim()
+        return
+      }
+      const st = this.state.evoAnim.step
+      this.state.evoAnim.step += 1
+      if (st >= 10) {
+        this.clearEvoAnim()
+        triggerHappyBehavior(this.state.beh, 6)
+        this.renderAll()
+        return
+      }
+      const alphas = [150, 60, 190, 90, 215, 70, 160, 40, 95, 25]
+      const col = st % 2 === 0 ? 0xe0f2fe : 0xfde047
+      this.state.widgets.evoFlash.setProperty(prop.MORE, {
+        x: 62, y: 140, w: 356, h: 196, radius: 16, color: col, alpha: alphas[st] || 0,
+      })
+      this.state.widgets.evoFlash.setProperty(prop.VISIBLE, true)
+      this.renderAll()
+    }, 150)
+  },
+
   onTick() {
     this.state.frame = this.state.frame === 0 ? 1 : 0
     this.state.tickCounter += 1
 
     const st = getAppState()
     const pet = st.active
+    const prevSpeciesId = pet.speciesId
 
     let shouldSave = false
     let vibedThisTick = false
@@ -437,6 +553,7 @@ Page({
         if (ev.type === 'hatch' || ev.type === 'evolve') {
           vibe('notify')
           vibedThisTick = true
+          this.startEvoAnim(prevSpeciesId, ev.speciesId, ev.type === 'hatch')
           triggerHappyBehavior(this.state.beh, 6)
           const spName = getSpecies(ev.speciesId).nameZh
           this.showToast(ev.type === 'hatch' ? `🥚 孵化！${spName}` : `★ 進化！${spName}`, 8)
@@ -563,14 +680,43 @@ Page({
       )
     }
 
-    // Pet sprite (144x144 with true left/right facing!)
-    const side = beh.facing < 0 ? 'l' : ''
-    const spriteSrc = pet.isDead
-      ? 'icons/sick.png'
-      : `sprites/${pet.speciesId}_${side}${pet.isFrozen ? 0 : beh.frame}.png`
+    // Pet sprite (144x144 with true left/right facing, Plan C poses & Plan B silhouette evo flash!)
+    let spriteSrc = 'icons/sick.png'
+    let drawX = 168 + beh.x
+    let drawY = 164 + beh.y
+    if (!pet.isDead) {
+      if (this.state.evoAnim) {
+        const ea = this.state.evoAnim
+        drawX = 168
+        drawY = ea.step >= 6 ? 156 : 164
+        if (ea.step < 2) {
+          spriteSrc = `sprites/${ea.fromId}_0.png`
+        } else if (ea.step === 2 || ea.step === 4) {
+          spriteSrc = `sprites_sil/${ea.fromId}.png`
+        } else if (ea.step === 3 || ea.step === 5) {
+          spriteSrc = `sprites_sil/${ea.toId}.png`
+        } else if (ea.step === 6) {
+          spriteSrc = `sprites/${ea.toId}_0.png`
+        } else {
+          spriteSrc = resolveSpriteSrc(ea.toId, { pose: 'happy' })
+        }
+      } else {
+        let pose = ''
+        if (!pet.isFrozen) {
+          if (beh.mode === 'happy') pose = 'happy'
+          else if (beh.mode === 'sleep') pose = 'sleep'
+        }
+        spriteSrc = resolveSpriteSrc(pet.speciesId, {
+          stage: sp.stage,
+          facing: beh.facing,
+          frame: pet.isFrozen ? 0 : beh.frame,
+          pose,
+        })
+      }
+    }
     this.state.widgets.petSprite.setProperty(prop.MORE, {
-      x: 168 + beh.x,
-      y: 164 + beh.y,
+      x: drawX,
+      y: drawY,
       w: 144,
       h: 144,
       auto_scale: true,
@@ -582,7 +728,7 @@ Page({
     if (this.state.widgets.heartIcon) {
       if (showHeart) {
         this.state.widgets.heartIcon.setProperty(prop.MORE, {
-          x: 226 + beh.x,
+          x: 226 + (this.state.evoAnim ? 0 : beh.x),
           y: Math.max(142, 160 + beh.heartY),
           w: 28,
           h: 28,
@@ -666,6 +812,8 @@ Page({
 
   onDestroy() {
     stopVibe()
+    this.clearFlushAnim()
+    this.clearEvoAnim()
     try {
       const st = getAppState()
       tickTime(st, Date.now(), readWatchSteps())

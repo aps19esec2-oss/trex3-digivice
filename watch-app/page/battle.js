@@ -13,6 +13,7 @@ import { getAppState, saveState, vibe } from '../utils/bridge'
 import {
   resolveSingleBattle,
   unlockBackground,
+  resolveSpriteSrc,
 } from '../utils/engine'
 import { getSpecies, ATTR_NAMES } from '../utils/species'
 import { getQuestArea, BACKGROUNDS, resolveBgAsset } from '../utils/quests'
@@ -255,7 +256,7 @@ Page({
       w: SPRITE_SIZE,
       h: SPRITE_SIZE,
       auto_scale: true,
-      src: 'sprites/devimon_0.png',
+      src: 'sprites/devimon_l0.png',
     })
 
     // Injury icon badge (hidden unless injured)
@@ -413,7 +414,7 @@ Page({
     }
   },
 
-  setSprite(which, x, y, frame = 0, visible = true) {
+  setSprite(which, x, y, frame = 0, visible = true, pose = '') {
     const w = which === 'p' ? this.state.widgets.pSprite : this.state.widgets.eSprite
     const id = which === 'p' ? this.state.playerId : this.state.enemyId
     w.setProperty(prop.VISIBLE, visible)
@@ -424,7 +425,11 @@ Page({
         w: SPRITE_SIZE,
         h: SPRITE_SIZE,
         auto_scale: true,
-        src: `sprites/${id}_${frame}.png`,
+        src: resolveSpriteSrc(id, {
+          facing: which === 'e' ? -1 : 1,
+          frame,
+          pose,
+        }),
       })
     }
   },
@@ -523,8 +528,8 @@ Page({
       this.setBorderColor(0xef4444)
       this.setFlash(true, 0xfde047, 80)
       this.setBanner(true, 'BATTLE!', 0xf87171)
-      this.setSprite('p', P_REST_X + 8, SPRITE_Y, 1, true)
-      this.setSprite('e', E_REST_X - 8, SPRITE_Y, 1, true)
+      this.setSprite('p', P_REST_X + 8, SPRITE_Y, 1, true, 'atk')
+      this.setSprite('e', E_REST_X - 8, SPRITE_Y, 1, true, 'atk')
       vibe('double')
       return
     }
@@ -559,8 +564,8 @@ Page({
       this.setBanner(false)
       this.setFlash(false)
       this.state.widgets.fxSprite.setProperty(prop.VISIBLE, false)
-      this.setSprite('p', P_REST_X + 16, SPRITE_Y, 1, true)
-      this.setSprite('e', E_REST_X - 16, SPRITE_Y, 1, true)
+      this.setSprite('p', P_REST_X + 16, SPRITE_Y, 1, true, 'atk')
+      this.setSprite('e', E_REST_X - 16, SPRITE_Y, 1, true, 'atk')
       this.state.widgets.pProj.setProperty(prop.MORE, {
         x: 162, y: PROJ_Y, w: PROJ_SIZE, h: PROJ_SIZE, src: this.state.pProjSrc,
       })
@@ -631,7 +636,7 @@ Page({
         this.state.widgets.fxSprite.setProperty(prop.VISIBLE, true)
         this.setFlash(true, 0xfbbf24, 95)
         this.setBorderColor(0x4ade80)
-        this.setSprite('p', P_REST_X + 14, SPRITE_Y, 1, true)
+        this.setSprite('p', P_REST_X + 14, SPRITE_Y, 1, true, 'atk')
         this.setSprite('e', E_REST_X + 16, SPRITE_Y, 0, false) // Hit-blink!
         vibe(step.pHits >= 3 ? 'double' : 'light')
         this.state.widgets.statusText.setProperty(
@@ -646,7 +651,7 @@ Page({
         this.setFlash(true, 0xef4444, 110)
         this.setBorderColor(0xf43f5e)
         this.setSprite('p', P_REST_X - 16, SPRITE_Y, 0, false) // Hit-blink!
-        this.setSprite('e', E_REST_X - 14, SPRITE_Y, 1, true)
+        this.setSprite('e', E_REST_X - 14, SPRITE_Y, 1, true, 'atk')
         vibe('strong')
         this.state.widgets.statusText.setProperty(
           prop.TEXT,
@@ -727,10 +732,10 @@ Page({
       const hop = t % 2 === 1 ? -18 : 0
       const f = t % 2
       if (res.win) {
-        this.setSprite('p', P_REST_X, SPRITE_Y + hop, f, true)
+        this.setSprite('p', P_REST_X, SPRITE_Y + hop, f, true, t % 2 === 1 ? 'happy' : '')
         this.setSprite('e', E_REST_X + 16, SPRITE_Y + 20, 0, t % 2 === 0)
       } else {
-        this.setSprite('e', E_REST_X, SPRITE_Y + hop, f, true)
+        this.setSprite('e', E_REST_X, SPRITE_Y + hop, f, true, t % 2 === 1 ? 'happy' : '')
         this.setSprite('p', P_REST_X - 16, SPRITE_Y + 20, 0, true)
       }
       return
@@ -751,12 +756,12 @@ Page({
     this.setBanner(false)
     this.setHitBars(res.pHits, res.eHits)
     if (res.win) {
-      this.setSprite('p', P_REST_X, SPRITE_Y, 1, true)
+      this.setSprite('p', P_REST_X, SPRITE_Y, 1, true, 'happy')
       this.setSprite('e', E_REST_X + 16, SPRITE_Y + 18, 0, true)
       this.setBorderColor(0xfde047)
     } else {
       this.setSprite('p', P_REST_X - 16, SPRITE_Y + 18, 0, true)
-      this.setSprite('e', E_REST_X, SPRITE_Y, 1, true)
+      this.setSprite('e', E_REST_X, SPRITE_Y, 1, true, 'happy')
       this.setBorderColor(0xef4444)
     }
     if (res.injuredNow) {

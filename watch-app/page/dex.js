@@ -32,6 +32,26 @@ Page({
 
     createWidget(widget.IMG, { x: 0, y: 0, w: 480, h: 480, src: 'bg_app.png' })
 
+    // Dynamic DMC stage background behind dex / bg / settings views
+    const initBg = (st.settings && st.settings.selectedBg) || 'grasslands'
+    this.state.widgets.stageBg = createWidget(widget.IMG, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      auto_scale: true,
+      src: resolveBgAsset(initBg, Date.now()),
+    })
+    createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 14,
+      color: 0x050914,
+      alpha: 155,
+    })
+
     // 3 top tab buttons
     this.state.widgets.tabDex = createWidget(widget.BUTTON, {
       x: 78,
@@ -364,6 +384,17 @@ Page({
     const discovered = (st.meta && st.meta.discovered) || []
     const unlockedBgs = (st.meta && st.meta.unlockedBgs) || ['grasslands', 'desert', 'office']
     const t = this.state.tab
+
+    if (this.state.widgets.stageBg) {
+      this.state.widgets.stageBg.setProperty(prop.MORE, {
+        x: 62,
+        y: 140,
+        w: 356,
+        h: 196,
+        auto_scale: true,
+        src: resolveBgAsset((st.settings && st.settings.selectedBg) || 'grasslands', Date.now()),
+      })
+    }
 
     const tabColor = (k) => (t === k ? 0x0284c7 : 0x1e293b)
     this.state.widgets.tabDex.setProperty(prop.MORE, {

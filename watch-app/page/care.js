@@ -20,8 +20,10 @@ import {
   getWinRatio,
   getEffectivePower,
   canJogress,
+  resolveSpriteSrc,
 } from '../utils/engine'
 import { getSpecies, STAGE_NAMES, STAGE_EVO_MS, ATTR_NAMES } from '../utils/species'
+import { resolveBgAsset } from '../utils/quests'
 
 function heartsStr(val, max = 4) {
   let out = ''
@@ -36,6 +38,8 @@ Page({
     mode: 'status',
     statusPage: 0,
     cursor: 0,
+    feedTimer: null,
+    feedAnim: null,
     widgets: {},
     keyHandler: null,
   },
@@ -49,7 +53,28 @@ Page({
 
   build() {
     setStatusBarVisible(false)
+    const st = getAppState()
     createWidget(widget.IMG, { x: 0, y: 0, w: 480, h: 480, src: 'bg_app.png' })
+
+    // Dynamic DMC stage background inside the shell frame (softer scrim on feed/status)
+    const bgId = (st.settings && st.settings.selectedBg) || 'grasslands'
+    this.state.widgets.stageBg = createWidget(widget.IMG, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      auto_scale: true,
+      src: resolveBgAsset(bgId, Date.now()),
+    })
+    createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 140,
+      w: 356,
+      h: 196,
+      radius: 14,
+      color: 0x050914,
+      alpha: this.state.mode === 'feed' ? 105 : this.state.mode === 'status' ? 150 : 170,
+    })
 
     if (this.state.mode === 'feed') {
       this.buildFeed()
@@ -175,7 +200,10 @@ Page({
       w: 88,
       h: 88,
       auto_scale: true,
-      src: `sprites/${pet.speciesId}_0.png`,
+      src: resolveSpriteSrc(pet.speciesId, {
+        stage: sp.stage,
+        pose: pet.isSleeping ? 'sleep' : '',
+      }),
     })
 
     if (p === 0) {
@@ -234,17 +262,20 @@ Page({
     }
   },
 
-  // ===== MODE 2: FEED (MEAT & PROTEIN WITH UP/DOWN CURSOR + SELECT) =====
+  // ===== MODE 2: FEED (MEAT & PROTEIN WITH LIVE EATING ANIMATION) =====
   buildFeed() {
     this.state.cursor = 0
+    const st = getAppState()
+    const pet = st.active
+    const sp = getSpecies(pet.speciesId)
 
     createWidget(widget.TEXT, {
       x: 90,
-      y: 44,
+      y: 34,
       w: 300,
-      h: 34,
+      h: 32,
       color: 0xfde047,
-      text_size: 26,
+      text_size: 25,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text: '餵食選擇',
@@ -252,27 +283,60 @@ Page({
 
     this.state.widgets.feedInfo = createWidget(widget.TEXT, {
       x: 56,
-      y: 86,
+      y: 66,
       w: 368,
-      h: 72,
+      h: 48,
       color: 0xe2e8f0,
-      text_size: 20,
+      text_size: 18,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.WRAP,
       text: '',
     })
 
+    // Live feeding mini-stage inside the background frame
+    this.state.widgets.feedPet = createWidget(widget.IMG, {
+      x: 204,
+      y: 114,
+      w: 96,
+      h: 96,
+      auto_scale: true,
+      src: resolveSpriteSrc(pet.speciesId, {
+        stage: sp.stage,
+        pose: pet.isSleeping ? 'sleep' : '',
+      }),
+    })
+
+    this.state.widgets.feedItem = createWidget(widget.IMG, {
+      x: 132,
+      y: 146,
+      w: 40,
+      h: 40,
+      auto_scale: true,
+      src: 'icons/meat.png',
+    })
+    this.state.widgets.feedItem.setProperty(prop.VISIBLE, false)
+
+    this.state.widgets.feedHeart = createWidget(widget.IMG, {
+      x: 286,
+      y: 116,
+      w: 26,
+      h: 26,
+      auto_scale: true,
+      src: 'icons/heart_on.png',
+    })
+    this.state.widgets.feedHeart.setProperty(prop.VISIBLE, false)
+
     this.state.widgets.meatBtn = createWidget(widget.BUTTON, {
       x: 78,
-      y: 168,
+      y: 214,
       w: 324,
-      h: 64,
-      radius: 18,
+      h: 52,
+      radius: 16,
       normal_color: 0xd97706,
       press_color: 0xf59e0b,
       color: 0xffffff,
-      text_size: 22,
+      text_size: 20,
       text: '🍖 肉塊 (+飽足/+1G/可過食)',
       click_func: () => {
         this.state.cursor = 0
@@ -283,14 +347,14 @@ Page({
 
     this.state.widgets.protBtn = createWidget(widget.BUTTON, {
       x: 78,
-      y: 244,
+      y: 274,
       w: 324,
-      h: 64,
-      radius: 18,
+      h: 52,
+      radius: 16,
       normal_color: 0x0284c7,
       press_color: 0x38bdf8,
       color: 0xffffff,
-      text_size: 22,
+      text_size: 20,
       text: '💊 蛋白質 (+筋力/+2G/每4+1DP)',
       click_func: () => {
         this.state.cursor = 1
@@ -302,21 +366,21 @@ Page({
     // Visible selection highlight ring for UP/DOWN navigation
     this.state.widgets.feedRing = createWidget(widget.STROKE_RECT, {
       x: 74,
-      y: 164,
+      y: 210,
       w: 332,
-      h: 72,
-      radius: 20,
+      h: 60,
+      radius: 18,
       line_width: 4,
       color: 0x00e5ff,
     })
 
     this.state.widgets.feedToast = createWidget(widget.TEXT, {
       x: 60,
-      y: 318,
+      y: 332,
       w: 360,
-      h: 44,
+      h: 38,
       color: 0x4ade80,
-      text_size: 19,
+      text_size: 18,
       align_h: align.CENTER_H,
       align_v: align.CENTER_V,
       text_style: text_style.WRAP,
@@ -325,14 +389,14 @@ Page({
 
     createWidget(widget.BUTTON, {
       x: 150,
-      y: 374,
+      y: 376,
       w: 180,
-      h: 50,
+      h: 48,
       radius: 16,
       normal_color: 0x334155,
       press_color: 0x475569,
       color: 0xffffff,
-      text_size: 21,
+      text_size: 20,
       text: '返回',
       click_func: () => back(),
     })
@@ -360,16 +424,118 @@ Page({
   },
 
   updateFeedCursor() {
-    const y = this.state.cursor === 0 ? 164 : 240
+    const y = this.state.cursor === 0 ? 210 : 270
     this.state.widgets.feedRing.setProperty(prop.MORE, {
       x: 74,
       y,
       w: 332,
-      h: 72,
-      radius: 20,
+      h: 60,
+      radius: 18,
       line_width: 4,
       color: 0x00e5ff,
     })
+  },
+
+  clearFeedAnim() {
+    if (this.state.feedTimer !== null) {
+      clearInterval(this.state.feedTimer)
+      this.state.feedTimer = null
+    }
+    this.state.feedAnim = null
+    if (this.state.widgets.feedItem) {
+      this.state.widgets.feedItem.setProperty(prop.VISIBLE, false)
+    }
+    if (this.state.widgets.feedHeart) {
+      this.state.widgets.feedHeart.setProperty(prop.VISIBLE, false)
+    }
+  },
+
+  playFeedAnim(kind, accepted) {
+    this.clearFeedAnim()
+    const st = getAppState()
+    const pet = st.active
+    const sp = getSpecies(pet.speciesId)
+    const itemSrc = kind === 'protein' ? 'icons/protein.png' : 'icons/meat.png'
+    this.state.feedAnim = { step: 0, kind, accepted, speciesId: pet.speciesId, stage: sp.stage }
+
+    this.state.feedTimer = setInterval(() => {
+      const a = this.state.feedAnim
+      if (!a) {
+        this.clearFeedAnim()
+        return
+      }
+      const s = a.step
+      a.step += 1
+
+      if (!a.accepted) {
+        if (s >= 4) {
+          this.clearFeedAnim()
+          this.state.widgets.feedPet.setProperty(prop.MORE, {
+            x: 204, y: 114, w: 96, h: 96, auto_scale: true,
+            src: resolveSpriteSrc(a.speciesId, { stage: a.stage }),
+          })
+          return
+        }
+        const shakeX = s % 2 === 0 ? -10 : 10
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 204 + shakeX, y: 114, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: s % 2 === 0 ? -1 : 1, frame: s % 2 }),
+        })
+        return
+      }
+
+      if (s === 0) {
+        this.state.widgets.feedItem.setProperty(prop.MORE, {
+          x: 132, y: 146, w: 40, h: 40, auto_scale: true, src: itemSrc,
+        })
+        this.state.widgets.feedItem.setProperty(prop.VISIBLE, true)
+        this.state.widgets.feedHeart.setProperty(prop.VISIBLE, false)
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 204, y: 114, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: -1, frame: 1 }),
+        })
+      } else if (s === 1) {
+        this.state.widgets.feedItem.setProperty(prop.MORE, {
+          x: 162, y: 148, w: 36, h: 36, auto_scale: true, src: itemSrc,
+        })
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 200, y: 116, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: -1, frame: 0 }),
+        })
+      } else if (s === 2) {
+        this.state.widgets.feedItem.setProperty(prop.MORE, {
+          x: 186, y: 150, w: 28, h: 28, auto_scale: true, src: itemSrc,
+        })
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 198, y: 114, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: -1, frame: 1 }),
+        })
+      } else if (s === 3) {
+        this.state.widgets.feedItem.setProperty(prop.VISIBLE, false)
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 204, y: 104, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage, pose: 'happy' }),
+        })
+        this.state.widgets.feedHeart.setProperty(prop.MORE, {
+          x: 286, y: 116, w: 26, h: 26, auto_scale: true, src: 'icons/heart_on.png',
+        })
+        this.state.widgets.feedHeart.setProperty(prop.VISIBLE, true)
+      } else if (s === 4) {
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 204, y: 112, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage, pose: 'happy' }),
+        })
+        this.state.widgets.feedHeart.setProperty(prop.MORE, {
+          x: 286, y: 106, w: 26, h: 26, auto_scale: true, src: 'icons/heart_on.png',
+        })
+      } else {
+        this.clearFeedAnim()
+        this.state.widgets.feedPet.setProperty(prop.MORE, {
+          x: 204, y: 114, w: 96, h: 96, auto_scale: true,
+          src: resolveSpriteSrc(a.speciesId, { stage: a.stage }),
+        })
+      }
+    }, 170)
   },
 
   doFeed(kind) {
@@ -379,6 +545,7 @@ Page({
     vibe(res.ok ? 'light' : 'strong')
     this.state.widgets.feedToast.setProperty(prop.TEXT, res.msg)
     this.refreshFeed()
+    this.playFeedAnim(kind, !!res.ok)
   },
 
   refreshFeed() {
@@ -777,6 +944,7 @@ Page({
   },
 
   onDestroy() {
+    this.clearFeedAnim()
     try {
       offKey()
     } catch (_e) {}

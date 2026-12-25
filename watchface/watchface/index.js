@@ -15,8 +15,10 @@ import {
   createBehaviorState,
   triggerHappyBehavior,
   stepBehavior,
+  resolveSpriteSrc,
 } from '../utils/engine'
 import { STAGE_EVO_MS } from '../utils/species'
+import { resolveBgAsset, getTimeOfDayPhase } from '../utils/quests'
 
 function makeSensor(Ctor) {
   if (typeof Ctor !== 'function') return null
@@ -177,6 +179,7 @@ function normalizeSnapshot(raw) {
     winRate: Math.max(0, Math.min(100, toInt(raw.winRate, 0))),
     zoneIndex,
     zoneName,
+    selectedBg: typeof raw.selectedBg === 'string' && raw.selectedBg ? raw.selectedBg : 'grasslands',
     canJogress,
     stageElapsedMs: Math.max(0, toInt(raw.stageElapsedMs, 0)),
     speedMultiplier: toInt(raw.speedMultiplier, 1) === 2 ? 2 : 1,
@@ -414,6 +417,9 @@ WatchFace({
     this.hopY = 0
     this.beh = createBehaviorState(1)
     this.lastStepMilestone = -1
+    this.lastBgSrc = ''
+    this.evoAnim = null
+    this.evoTimer = null
     this.activeSpeciesId = 'greymon'
     this.syncData = null
     this.baseLiveJson = ''
@@ -492,6 +498,55 @@ WatchFace({
       w: 480,
       h: 480,
       src: 'bg_wf.png',
+      show_level: show_level.ONLY_NORMAL,
+    })
+
+    // Dynamic DMC color stage background inside [60, 156, 420, 344] frame
+    const initBgSrc = resolveBgAsset('grasslands', this.getNowMs())
+    this.lastBgSrc = initBgSrc
+    this.w.stageBg = createWidget(widget.IMG, {
+      x: 62,
+      y: 158,
+      w: 356,
+      h: 184,
+      auto_scale: true,
+      src: initBgSrc,
+      show_level: show_level.ONLY_NORMAL,
+    })
+
+    // Sleep night tint & Cold Mode frost tint
+    this.w.darkOverlay = createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 158,
+      w: 356,
+      h: 184,
+      radius: 10,
+      color: 0x050914,
+      alpha: 175,
+      show_level: show_level.ONLY_NORMAL,
+    })
+    this.w.darkOverlay.setProperty(prop.VISIBLE, false)
+
+    this.w.frostOverlay = createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 158,
+      w: 356,
+      h: 184,
+      radius: 10,
+      color: 0x1e3a8a,
+      alpha: 120,
+      show_level: show_level.ONLY_NORMAL,
+    })
+    this.w.frostOverlay.setProperty(prop.VISIBLE, false)
+
+    // Subtle dark backing strip along bottom edge so pet name pill stays crisp over bright bgs
+    createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 322,
+      w: 356,
+      h: 21,
+      color: 0x050914,
+      alpha: 190,
       show_level: show_level.ONLY_NORMAL,
     })
 
@@ -625,6 +680,19 @@ WatchFace({
     })
     this.w.heartIcon.setProperty(prop.VISIBLE, false)
 
+    // Evolution / hatch bright flash overlay
+    this.w.evoFlash = createWidget(widget.FILL_RECT, {
+      x: 62,
+      y: 158,
+      w: 356,
+      h: 184,
+      radius: 10,
+      color: 0xe0f2fe,
+      alpha: 0,
+      show_level: show_level.ONLY_NORMAL,
+    })
+    this.w.evoFlash.setProperty(prop.VISIBLE, false)
+
     // Status icons (freeze / sick / zzz / alert / poop) inside enlarged wide stage
     this.w.alertIcon = createWidget(widget.IMG, {
       x: 376,
@@ -749,6 +817,7 @@ WatchFace({
       pause_call: () => {
         this.stopVibe()
         this.clearResumeTimers()
+        this.clearEvoAnim()
         this.stopAnim()
       },
     })
@@ -946,6 +1015,7 @@ WatchFace({
                   winRate: getIntSafe('winRate', 0),
                   zoneIndex: getIntSafe('zoneIndex', 0),
                   zoneName: getStrSafe('zoneName', 'V1 A1'),
+                  selectedBg: getStrSafe('selectedBg', 'grasslands'),
                   canJogress: getIntSafe('canJogress', 0),
                   updatedAt,
                 }),
@@ -1040,6 +1110,8 @@ WatchFace({
           const spd = nextData.speedMultiplier === 2 ? 2 : 1
           eggRemSec = Math.max(0, Math.ceil(remMs / (1000 * spd)))
         }
+        const bgNowMs = this.getNowMs()
+        const bgPhase = getTimeOfDayPhase(bgNowMs)
         sig = [
           'S',
           nextData.speciesId,
@@ -1060,6 +1132,8 @@ WatchFace({
           nextData.alertLabel,
           nextData.winRate,
           nextData.zoneName,
+          nextData.selectedBg || 'grasslands',
+          bgPhase,
           nextData.canJogress,
           eggRemSec,
           nextData.updatedAt,
@@ -1100,6 +1174,35 @@ WatchFace({
 
       if (this.isAodScene) {
         return true
+      }
+
+      // Update dynamic DMC stage background + sleep/frost tint overlays
+      if (this.w.stageBg) {
+        const bgId = (this.syncData && this.syncData.selectedBg) || 'grasslands'
+        const bgSrc = resolveBgAsset(bgId, this.getNowMs())
+        if (bgSrc !== this.lastBgSrc) {
+          this.lastBgSrc = bgSrc
+          try {
+            this.w.stageBg.setProperty(prop.MORE, {
+              x: 62,
+              y: 158,
+              w: 356,
+              h: 184,
+              auto_scale: true,
+              src: bgSrc,
+            })
+          } catch (_e) {}
+        }
+      }
+      if (this.w.darkOverlay) {
+        try {
+          this.w.darkOverlay.setProperty(prop.VISIBLE, !!(this.syncData && this.syncData.isSleeping))
+        } catch (_e) {}
+      }
+      if (this.w.frostOverlay) {
+        try {
+          this.w.frostOverlay.setProperty(prop.VISIBLE, !!(this.syncData && this.syncData.isFrozen))
+        } catch (_e) {}
       }
 
       if (this.syncData && this.syncData.speciesId) {
@@ -1456,10 +1559,12 @@ WatchFace({
 
     let shouldVibe = false
     if (this.lastEvoSpeciesId && data.speciesId !== this.lastEvoSpeciesId) {
+      const prevEvoId = this.lastEvoSpeciesId
       this.lastEvoSpeciesId = data.speciesId
       shouldVibe = true
-      if (this.beh && !data.isDead && !data.isFrozen) {
-        triggerHappyBehavior(this.beh, 6)
+      if (!data.isDead && !data.isFrozen) {
+        if (this.beh) triggerHappyBehavior(this.beh, 6)
+        this.startEvoAnim(prevEvoId, data.speciesId)
       }
     }
 
@@ -1480,6 +1585,55 @@ WatchFace({
     if (shouldVibe) {
       this.vibeNotify()
     }
+  },
+
+  clearEvoAnim() {
+    if (this.evoTimer !== null) {
+      clearInterval(this.evoTimer)
+      this.evoTimer = null
+    }
+    this.evoAnim = null
+    if (this.w.evoFlash) {
+      try {
+        this.w.evoFlash.setProperty(prop.VISIBLE, false)
+      } catch (_e) {}
+    }
+  },
+
+  startEvoAnim(fromId, toId) {
+    if (this.isAodScene || !fromId || !toId || fromId === toId) return
+    this.clearEvoAnim()
+    this.evoAnim = { fromId, toId, step: 0 }
+    this.evoTimer = setInterval(() => {
+      if (!this.evoAnim) {
+        this.clearEvoAnim()
+        return
+      }
+      const st = this.evoAnim.step
+      this.evoAnim.step += 1
+      if (st >= 8) {
+        this.clearEvoAnim()
+        this.renderPetFrame()
+        return
+      }
+      const alphas = [170, 50, 195, 70, 210, 80, 120, 40]
+      const flashCol = st % 2 === 0 ? 0xe0f2fe : 0xfde047
+      if (this.w.evoFlash) {
+        try {
+          this.w.evoFlash.setProperty(prop.MORE, {
+            x: 62,
+            y: 158,
+            w: 356,
+            h: 184,
+            radius: 10,
+            color: flashCol,
+            alpha: alphas[st] || 0,
+          })
+          this.w.evoFlash.setProperty(prop.VISIBLE, true)
+        } catch (_e) {}
+      }
+      this.renderPetFrame()
+    }, 150)
   },
 
   renderAlertBadge() {
@@ -1523,15 +1677,33 @@ WatchFace({
     const beh = this.beh || createBehaviorState(1)
     const isStatic = !!(this.syncData && (this.syncData.isFrozen || this.syncData.isDead))
     const f = isStatic ? 0 : beh.frame
-    const side = beh.facing < 0 ? 'l' : ''
+    const stageNum = this.syncData ? this.syncData.stage : undefined
+    let pose = ''
+    let drawSpecies = this.activeSpeciesId
+    let drawFacing = beh.facing
+    if (this.evoAnim) {
+      const s = this.evoAnim.step
+      drawSpecies = s < 4 ? (s % 2 === 0 ? this.evoAnim.fromId : this.evoAnim.toId) : this.evoAnim.toId
+      pose = s >= 5 ? 'happy' : ''
+      drawFacing = 1
+    } else if (!isStatic) {
+      if (beh.mode === 'happy') pose = 'happy'
+      else if (beh.mode === 'sleep') pose = 'sleep'
+    }
+    const src = resolveSpriteSrc(drawSpecies, {
+      stage: drawSpecies === this.activeSpeciesId ? stageNum : undefined,
+      facing: drawFacing,
+      frame: f,
+      pose,
+    })
     try {
       this.w.petSprite.setProperty(prop.MORE, {
-        x: PET_BASE_X + beh.x,
-        y: PET_BASE_Y + beh.y,
+        x: PET_BASE_X + (this.evoAnim ? 0 : beh.x),
+        y: PET_BASE_Y + (this.evoAnim ? (this.evoAnim.step >= 5 ? -10 : 0) : beh.y),
         w: 144,
         h: 144,
         auto_scale: true,
-        src: `sprites/${this.activeSpeciesId}_${side}${f}.png`,
+        src,
       })
     } catch (_e) {}
 
@@ -1540,7 +1712,7 @@ WatchFace({
       try {
         if (showHeart) {
           this.w.heartIcon.setProperty(prop.MORE, {
-            x: PET_BASE_X + 60 + beh.x,
+            x: PET_BASE_X + 60 + (this.evoAnim ? 0 : beh.x),
             y: Math.max(156, PET_BASE_Y - 12 + beh.heartY),
             w: 24,
             h: 24,
@@ -1615,6 +1787,7 @@ WatchFace({
   onDestroy() {
     this.stopVibe()
     this.clearResumeTimers()
+    this.clearEvoAnim()
     this.stopAnim()
     try {
       if (this.timeSensor && this.onMinuteCb && typeof this.timeSensor.offPerMinute === 'function') {

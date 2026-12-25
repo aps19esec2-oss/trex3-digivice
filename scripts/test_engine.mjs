@@ -35,6 +35,7 @@ import {
   createBehaviorState,
   triggerHappyBehavior,
   stepBehavior,
+  resolveSpriteSrc,
 } from '../shared/engine.js';
 
 let passed = 0;
@@ -373,6 +374,18 @@ test('Behavior state machine (facing, happy heart, poop avoidance, alert, sleep,
   stepBehavior(b3, { stage: STAGE.CHILD, isFrozen: true }, { minX: -50, maxX: 50 });
   assert.equal(b3.mode, 'frozen');
   assert.equal(b3.y, 0);
+});
+
+test('resolveSpriteSrc maps Plan C poses (atk/latk/happy/sleep) and protects eggs', () => {
+  assert.equal(resolveSpriteSrc('agumon', { facing: 1, frame: 0 }), 'sprites/agumon_0.png');
+  assert.equal(resolveSpriteSrc('agumon', { facing: -1, frame: 1 }), 'sprites/agumon_l1.png');
+  assert.equal(resolveSpriteSrc('agumon', { facing: 1, pose: 'atk' }), 'sprites/agumon_atk.png');
+  assert.equal(resolveSpriteSrc('agumon', { facing: -1, pose: 'atk' }), 'sprites/agumon_latk.png');
+  assert.equal(resolveSpriteSrc('agumon', { facing: -1, pose: 'happy' }), 'sprites/agumon_hap.png');
+  assert.equal(resolveSpriteSrc('agumon', { facing: 1, pose: 'sleep' }), 'sprites/agumon_slp.png');
+  // Eggs always stay on base wobble frames
+  assert.equal(resolveSpriteSrc('egg_v1', { facing: 1, frame: 1, pose: 'happy' }), 'sprites/egg_v1_1.png');
+  assert.equal(resolveSpriteSrc('botamon', { stage: 0, facing: -1, frame: 0, pose: 'atk' }), 'sprites/botamon_l0.png');
 });
 
 console.log(`\nAll ${passed} tests passed!`);
