@@ -4,6 +4,7 @@ import {
   prop,
   align,
   text_style,
+  event,
   setStatusBarVisible,
 } from '@zos/ui'
 import { onKey, offKey, KEY_UP, KEY_DOWN, KEY_SELECT, KEY_EVENT_CLICK } from '@zos/interaction'
@@ -73,7 +74,7 @@ Page({
       h: 196,
       radius: 14,
       color: 0x050914,
-      alpha: this.state.mode === 'feed' ? 105 : this.state.mode === 'status' ? 150 : 170,
+      alpha: this.state.mode === 'feed' ? 50 : this.state.mode === 'status' ? 150 : 170,
     })
 
     if (this.state.mode === 'feed') {
@@ -294,12 +295,12 @@ Page({
       text: '',
     })
 
-    // Live feeding mini-stage inside the background frame
+    // Live feeding stage (completely unobstructed inside [62, 140, 356, 196])
     this.state.widgets.feedPet = createWidget(widget.IMG, {
-      x: 204,
-      y: 114,
-      w: 96,
-      h: 96,
+      x: 196,
+      y: 162,
+      w: 128,
+      h: 128,
       auto_scale: true,
       src: resolveSpriteSrc(pet.speciesId, {
         stage: sp.stage,
@@ -308,95 +309,133 @@ Page({
     })
 
     this.state.widgets.feedItem = createWidget(widget.IMG, {
-      x: 132,
-      y: 146,
-      w: 40,
-      h: 40,
+      x: 96,
+      y: 208,
+      w: 48,
+      h: 48,
       auto_scale: true,
       src: 'icons/meat.png',
     })
     this.state.widgets.feedItem.setProperty(prop.VISIBLE, false)
 
     this.state.widgets.feedHeart = createWidget(widget.IMG, {
-      x: 286,
-      y: 116,
-      w: 26,
-      h: 26,
+      x: 314,
+      y: 164,
+      w: 30,
+      h: 30,
       auto_scale: true,
       src: 'icons/heart_on.png',
     })
     this.state.widgets.feedHeart.setProperty(prop.VISIBLE, false)
 
-    this.state.widgets.meatBtn = createWidget(widget.BUTTON, {
+    // Dark translucent pill backing at bottom of stage for toast feedback
+    createWidget(widget.FILL_RECT, {
+      x: 74,
+      y: 296,
+      w: 332,
+      h: 32,
+      radius: 10,
+      color: 0x050914,
+      alpha: 190,
+    })
+
+    this.state.widgets.feedToast = createWidget(widget.TEXT, {
       x: 78,
-      y: 214,
+      y: 296,
       w: 324,
-      h: 52,
-      radius: 16,
+      h: 32,
+      color: 0x4ade80,
+      text_size: 18,
+      align_h: align.CENTER_H,
+      align_v: align.CENTER_V,
+      text_style: text_style.ELLIPSIS,
+      text: 'UP/DOWN 選擇 · SELECT 餵食',
+    })
+
+    // Side-by-side compact buttons cleanly BELOW the stage frame
+    this.state.widgets.meatBtn = createWidget(widget.BUTTON, {
+      x: 82,
+      y: 346,
+      w: 150,
+      h: 50,
+      radius: 14,
       normal_color: 0xd97706,
       press_color: 0xf59e0b,
       color: 0xffffff,
-      text_size: 20,
-      text: '🍖 肉塊 (+飽足/+1G/可過食)',
+      text_size: 19,
+      text: '    肉塊 +飽',
       click_func: () => {
         this.state.cursor = 0
         this.updateFeedCursor()
         this.doFeed('meat')
       },
     })
+    const meatIco = createWidget(widget.IMG, {
+      x: 92,
+      y: 358,
+      w: 26,
+      h: 26,
+      auto_scale: true,
+      src: 'icons/meat.png',
+    })
+    meatIco.addEventListener(event.CLICK_DOWN, () => {
+      this.state.cursor = 0
+      this.updateFeedCursor()
+      this.doFeed('meat')
+    })
 
     this.state.widgets.protBtn = createWidget(widget.BUTTON, {
-      x: 78,
-      y: 274,
-      w: 324,
-      h: 52,
-      radius: 16,
+      x: 248,
+      y: 346,
+      w: 150,
+      h: 50,
+      radius: 14,
       normal_color: 0x0284c7,
       press_color: 0x38bdf8,
       color: 0xffffff,
-      text_size: 20,
-      text: '💊 蛋白質 (+筋力/+2G/每4+1DP)',
+      text_size: 19,
+      text: '    蛋白 +筋',
       click_func: () => {
         this.state.cursor = 1
         this.updateFeedCursor()
         this.doFeed('protein')
       },
     })
+    const protIco = createWidget(widget.IMG, {
+      x: 258,
+      y: 358,
+      w: 26,
+      h: 26,
+      auto_scale: true,
+      src: 'icons/protein.png',
+    })
+    protIco.addEventListener(event.CLICK_DOWN, () => {
+      this.state.cursor = 1
+      this.updateFeedCursor()
+      this.doFeed('protein')
+    })
 
     // Visible selection highlight ring for UP/DOWN navigation
     this.state.widgets.feedRing = createWidget(widget.STROKE_RECT, {
-      x: 74,
-      y: 210,
-      w: 332,
-      h: 60,
-      radius: 18,
+      x: 78,
+      y: 342,
+      w: 158,
+      h: 58,
+      radius: 16,
       line_width: 4,
       color: 0x00e5ff,
     })
 
-    this.state.widgets.feedToast = createWidget(widget.TEXT, {
-      x: 60,
-      y: 332,
-      w: 360,
-      h: 38,
-      color: 0x4ade80,
-      text_size: 18,
-      align_h: align.CENTER_H,
-      align_v: align.CENTER_V,
-      text_style: text_style.WRAP,
-      text: 'UP/DOWN 選擇 · SELECT 餵食',
-    })
-
     createWidget(widget.BUTTON, {
-      x: 150,
-      y: 376,
-      w: 180,
-      h: 48,
-      radius: 16,
+      x: 170,
+      y: 406,
+      w: 140,
+      h: 42,
+      radius: 14,
       normal_color: 0x334155,
       press_color: 0x475569,
       color: 0xffffff,
-      text_size: 20,
+      text_size: 19,
       text: '返回',
       click_func: () => back(),
     })
@@ -424,13 +463,13 @@ Page({
   },
 
   updateFeedCursor() {
-    const y = this.state.cursor === 0 ? 210 : 270
+    const x = this.state.cursor === 0 ? 78 : 244
     this.state.widgets.feedRing.setProperty(prop.MORE, {
-      x: 74,
-      y,
-      w: 332,
-      h: 60,
-      radius: 18,
+      x,
+      y: 342,
+      w: 158,
+      h: 58,
+      radius: 16,
       line_width: 4,
       color: 0x00e5ff,
     })
@@ -471,14 +510,14 @@ Page({
         if (s >= 4) {
           this.clearFeedAnim()
           this.state.widgets.feedPet.setProperty(prop.MORE, {
-            x: 204, y: 114, w: 96, h: 96, auto_scale: true,
+            x: 196, y: 162, w: 128, h: 128, auto_scale: true,
             src: resolveSpriteSrc(a.speciesId, { stage: a.stage }),
           })
           return
         }
-        const shakeX = s % 2 === 0 ? -10 : 10
+        const shakeX = s % 2 === 0 ? -12 : 12
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 204 + shakeX, y: 114, w: 96, h: 96, auto_scale: true,
+          x: 196 + shakeX, y: 162, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: s % 2 === 0 ? -1 : 1, frame: s % 2 }),
         })
         return
@@ -486,52 +525,52 @@ Page({
 
       if (s === 0) {
         this.state.widgets.feedItem.setProperty(prop.MORE, {
-          x: 132, y: 146, w: 40, h: 40, auto_scale: true, src: itemSrc,
+          x: 96, y: 206, w: 48, h: 48, auto_scale: true, src: itemSrc,
         })
         this.state.widgets.feedItem.setProperty(prop.VISIBLE, true)
         this.state.widgets.feedHeart.setProperty(prop.VISIBLE, false)
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 204, y: 114, w: 96, h: 96, auto_scale: true,
+          x: 196, y: 162, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: -1, frame: 1 }),
         })
       } else if (s === 1) {
         this.state.widgets.feedItem.setProperty(prop.MORE, {
-          x: 162, y: 148, w: 36, h: 36, auto_scale: true, src: itemSrc,
+          x: 138, y: 208, w: 42, h: 42, auto_scale: true, src: itemSrc,
         })
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 200, y: 116, w: 96, h: 96, auto_scale: true,
+          x: 190, y: 166, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: -1, frame: 0 }),
         })
       } else if (s === 2) {
         this.state.widgets.feedItem.setProperty(prop.MORE, {
-          x: 186, y: 150, w: 28, h: 28, auto_scale: true, src: itemSrc,
+          x: 174, y: 212, w: 32, h: 32, auto_scale: true, src: itemSrc,
         })
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 198, y: 114, w: 96, h: 96, auto_scale: true,
+          x: 186, y: 162, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage, facing: -1, frame: 1 }),
         })
       } else if (s === 3) {
         this.state.widgets.feedItem.setProperty(prop.VISIBLE, false)
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 204, y: 104, w: 96, h: 96, auto_scale: true,
+          x: 196, y: 148, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage, pose: 'happy' }),
         })
         this.state.widgets.feedHeart.setProperty(prop.MORE, {
-          x: 286, y: 116, w: 26, h: 26, auto_scale: true, src: 'icons/heart_on.png',
+          x: 314, y: 164, w: 30, h: 30, auto_scale: true, src: 'icons/heart_on.png',
         })
         this.state.widgets.feedHeart.setProperty(prop.VISIBLE, true)
       } else if (s === 4) {
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 204, y: 112, w: 96, h: 96, auto_scale: true,
+          x: 196, y: 158, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage, pose: 'happy' }),
         })
         this.state.widgets.feedHeart.setProperty(prop.MORE, {
-          x: 286, y: 106, w: 26, h: 26, auto_scale: true, src: 'icons/heart_on.png',
+          x: 314, y: 148, w: 30, h: 30, auto_scale: true, src: 'icons/heart_on.png',
         })
       } else {
         this.clearFeedAnim()
         this.state.widgets.feedPet.setProperty(prop.MORE, {
-          x: 204, y: 114, w: 96, h: 96, auto_scale: true,
+          x: 196, y: 162, w: 128, h: 128, auto_scale: true,
           src: resolveSpriteSrc(a.speciesId, { stage: a.stage }),
         })
       }
