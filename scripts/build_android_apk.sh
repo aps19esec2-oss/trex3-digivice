@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/android-app/app/src/main"
-OUT_APK="$ROOT/docs/packages/trex3-digivice-android-v1.apk"
+OUT_APK="$ROOT/docs/packages/trex3-digivice-android-v2.apk"
 BUILD_TMP="$(mktemp -d /tmp/dmc-android-XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
 
@@ -28,8 +28,8 @@ echo "[2/6] aapt2 link resources + assets + manifest..."
   --java "$BUILD_TMP/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 1 \
-  --version-name "2.0.16" \
+  --version-code 2 \
+  --version-name "2.1.0" \
   -o "$BUILD_TMP/unaligned.apk" \
   "$BUILD_TMP/res.zip"
 

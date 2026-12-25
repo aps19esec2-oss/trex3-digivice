@@ -13,6 +13,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -21,15 +22,26 @@ import org.json.JSONObject;
 import java.io.InputStream;
 
 /**
- * Interactive 4x2 Android Home Screen Widget:
- * Composites the real dynamic DMC background + crisp nearest-neighbor HD pixel-art
- * Digimon sprite + floating poop/sick/zzz/alert/heart badges onto a sharp Bitmap,
- * and supports instant 1-tap Meat, Protein, Clean, Heal, and Lights controls.
+ * Authentic Brick-Pattern Physical Digital Monster Home Screen Widget (Ver.1 Red / Ver.2 Blue-Gray):
+ * Operated by the 3 vertical rubber buttons on the right side:
+ *   - Button A (Top)    : Cycle menu icon (狀態/肉/蛋白/沖水/醫治/燈/冷凍/App)
+ *   - Button B (Middle) : Confirm & execute selected action (or quick pet when idle)
+ *   - Button C (Bottom) : Cancel back to live screen (or quick pet/refresh when idle)
  */
 public class DigiviceWidgetProvider extends AppWidgetProvider {
     public static final String ACTION_WIDGET_CMD = "com.trexdigivice.dmc.WIDGET_ACTION";
     public static final String ACTION_WIDGET_REFRESH = "com.trexdigivice.dmc.WIDGET_REFRESH";
     public static final String EXTRA_CMD = "cmd";
+
+    // Exact coordinates matching scripts/generate_widget_shell.py (760 x 440 canvas)
+    private static final int W = 760;
+    private static final int H = 440;
+    private static final int LCD_L = 96;
+    private static final int LCD_T = 82;
+    private static final int LCD_R = 468;
+    private static final int LCD_B = 358;
+    private static final int BTN_CX = 654;
+    private static final int[] BTN_CY = {96, 218, 340};
 
     @Override
     public void onUpdate(Context context, AppWidgetManager mgr, int[] appWidgetIds) {
@@ -45,11 +57,19 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
         String act = intent != null ? intent.getAction() : null;
         if (ACTION_WIDGET_CMD.equals(act)) {
             String cmd = intent.getStringExtra(EXTRA_CMD);
-            if (cmd != null && !cmd.isEmpty()) {
-                DigiviceStateStore.execWidgetAction(context, cmd);
+            if ("BTN_A".equals(cmd) || "BTN_B".equals(cmd) || "BTN_C".equals(cmd)) {
+                String btn = cmd.substring(4); // "A", "B", "C"
                 vibeLight(context);
+                String result = DigiviceStateStore.handleWidgetButton(context, btn);
                 refreshAll(context);
-                scheduleDelayedRefresh(context, 4200L);
+                scheduleDelayedRefresh(context, 9001, 800L);
+                long fbDelay = "A".equals(btn) ? 10200L : 4200L;
+                scheduleDelayedRefresh(context, 9002, fbDelay);
+                if ("OPEN_APP".equals(result)) {
+                    Intent launch = new Intent(context, MainActivity.class);
+                    launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    context.startActivity(launch);
+                }
             }
         } else if (ACTION_WIDGET_REFRESH.equals(act)) {
             refreshAll(context);
@@ -64,14 +84,14 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private static void scheduleDelayedRefresh(Context context, long delayMs) {
+    private static void scheduleDelayedRefresh(Context context, int reqCode, long delayMs) {
         try {
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
             Intent intent = new Intent(context, DigiviceWidgetProvider.class);
             intent.setAction(ACTION_WIDGET_REFRESH);
             PendingIntent pi = PendingIntent.getBroadcast(
-                    context, 9001, intent,
+                    context, reqCode, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             am.set(AlarmManager.RTC, System.currentTimeMillis() + delayMs, pi);
         } catch (Exception ignored) {}
@@ -82,9 +102,9 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
             Vibrator v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
             if (v == null || !v.hasVibrator()) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                v.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE));
+                v.vibrate(VibrationEffect.createOneShot(22, VibrationEffect.DEFAULT_AMPLITUDE));
             } else {
-                v.vibrate(25);
+                v.vibrate(22);
             }
         } catch (Exception ignored) {}
     }
@@ -99,27 +119,18 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private static Bitmap renderStageBitmap(Context ctx, JSONObject state, long nowMs) {
-        final int W = 356;
-        final int H = 196;
+    private static Bitmap renderBrickWidget(Context ctx, JSONObject state, long nowMs) {
         Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         Paint crisp = new Paint();
         crisp.setFilterBitmap(false);
         crisp.setAntiAlias(false);
 
+        Paint smooth = new Paint(Paint.ANTI_ALIAS_FLAG);
+
         JSONObject pet = state.optJSONObject("active");
         JSONObject settings = state.optJSONObject("settings");
-        String bgId = settings != null ? settings.optString("selectedBg", "grasslands") : "grasslands";
-        String bgAsset = DigiviceStateStore.resolveBgFile(bgId, nowMs);
-        Bitmap bg = loadAsset(ctx, bgAsset);
-        if (bg != null) {
-            canvas.drawBitmap(bg, null, new Rect(0, 0, W, H), crisp);
-            bg.recycle();
-        } else {
-            canvas.drawColor(Color.rgb(10, 18, 36));
-        }
-
+        int ver = pet != null ? pet.optInt("version", 1) : 1;
         boolean isDead = pet != null && pet.optBoolean("isDead", false);
         boolean isFrozen = pet != null && pet.optBoolean("isFrozen", false);
         boolean isSleeping = pet != null && pet.optBoolean("isSleeping", false);
@@ -129,33 +140,88 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
         String speciesId = pet != null ? pet.optString("speciesId", "egg_v1") : "egg_v1";
         DigiviceStateStore.SpMeta sp = DigiviceStateStore.getMeta(speciesId);
         boolean happy = !isDead && !isFrozen && DigiviceStateStore.isHappyBurstActive(ctx, nowMs);
+        int cursor = DigiviceStateStore.getWidgetCursor(ctx);
+        String pressed = DigiviceStateStore.getPressedButton(ctx, nowMs);
+
+        // 1. Draw authentic brick handheld shell (V1 Brick Red / V2 Slate Blue-Gray)
+        String shellAsset = (ver == 2) ? "widget/shell_v2.png" : "widget/shell_v1.png";
+        Bitmap shell = loadAsset(ctx, shellAsset);
+        if (shell != null) {
+            canvas.drawBitmap(shell, null, new Rect(0, 0, W, H), smooth);
+            shell.recycle();
+        } else {
+            canvas.drawColor(ver == 2 ? Color.rgb(92, 116, 138) : Color.rgb(152, 46, 42));
+        }
+
+        // 2. Clip & render dynamic DMC background inside recessed LCD aperture
+        canvas.save();
+        canvas.clipRect(LCD_L, LCD_T, LCD_R, LCD_B);
+
+        String bgId = settings != null ? settings.optString("selectedBg", "grasslands") : "grasslands";
+        Bitmap bg = loadAsset(ctx, DigiviceStateStore.resolveBgFile(bgId, nowMs));
+        if (bg != null) {
+            canvas.drawBitmap(bg, null, new Rect(LCD_L, LCD_T, LCD_R, LCD_B), crisp);
+            bg.recycle();
+        } else {
+            canvas.drawColor(Color.rgb(14, 24, 42));
+        }
 
         // Sleep / lights-off dim or Cold Mode frost tint
         if (isSleeping || lightsOff) {
-            canvas.drawColor(Color.argb(150, 5, 9, 20));
+            smooth.setColor(Color.argb(150, 5, 9, 20));
+            canvas.drawRect(LCD_L, LCD_T, LCD_R, LCD_B, smooth);
         } else if (isFrozen) {
-            canvas.drawColor(Color.argb(115, 30, 58, 138));
+            smooth.setColor(Color.argb(115, 30, 58, 138));
+            canvas.drawRect(LCD_L, LCD_T, LCD_R, LCD_B, smooth);
         }
 
-        // Draw Digimon sprite crisp nearest-neighbor
-        String spriteAsset;
+        // Top & Bottom translucent retro LCD icon bands
+        smooth.setColor(Color.argb(175, 8, 14, 28));
+        canvas.drawRect(LCD_L, LCD_T, LCD_R, 128, smooth);
+        canvas.drawRect(LCD_L, 310, LCD_R, LCD_B, smooth);
+
+        // 8 crisp menu icons (top 0..3, bottom 4..7) with golden/cyan selection frame
+        Paint hiFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        hiFill.setColor(Color.argb(72, 0, 229, 255));
+        Paint hiStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        hiStroke.setStyle(Paint.Style.STROKE);
+        hiStroke.setStrokeWidth(3f);
+        hiStroke.setColor(Color.rgb(253, 224, 71));
+
+        for (int i = 0; i < 8; i += 1) {
+            int col = i % 4;
+            int ix = 122 + col * 94;
+            int iy = i < 4 ? 89 : 317;
+            if (cursor == i) {
+                RectF box = new RectF(ix - 7, iy - 4, ix + 41, iy + 38);
+                canvas.drawRoundRect(box, 7f, 7f, hiFill);
+                canvas.drawRoundRect(box, 7f, 7f, hiStroke);
+            }
+            Bitmap ico = loadAsset(ctx, DigiviceStateStore.WIDGET_ICON_FILES[i]);
+            if (ico != null) {
+                canvas.drawBitmap(ico, null, new Rect(ix, iy, ix + 34, iy + 34), crisp);
+                ico.recycle();
+            }
+        }
+
+        // 3. Draw Digimon sprite crisp nearest-neighbor
+        String sprAsset;
         if (isDead) {
-            spriteAsset = "icons/sick.png";
+            sprAsset = "icons/sick.png";
         } else if (sp.stage == 0) {
-            spriteAsset = "sprites/" + speciesId + "_0.png";
+            sprAsset = "sprites/" + speciesId + "_0.png";
         } else if (happy) {
-            spriteAsset = "sprites/" + speciesId + "_hap.png";
+            sprAsset = "sprites/" + speciesId + "_hap.png";
         } else if (isSleeping) {
-            spriteAsset = "sprites/" + speciesId + "_slp.png";
+            sprAsset = "sprites/" + speciesId + "_slp.png";
         } else {
-            spriteAsset = "sprites/" + speciesId + "_0.png";
+            sprAsset = "sprites/" + speciesId + "_0.png";
         }
-
-        Bitmap petBmp = loadAsset(ctx, spriteAsset);
+        Bitmap petBmp = loadAsset(ctx, sprAsset);
         if (petBmp != null) {
-            int sz = 144;
-            int px = (W - sz) / 2;
-            int py = happy ? 16 : 30;
+            int sz = 140;
+            int px = 212;
+            int py = happy ? 132 : 142;
             canvas.drawBitmap(petBmp, null, new Rect(px, py, px + sz, py + sz), crisp);
             petBmp.recycle();
         }
@@ -164,55 +230,83 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
         if (happy) {
             Bitmap hBmp = loadAsset(ctx, "icons/heart_on.png");
             if (hBmp != null) {
-                canvas.drawBitmap(hBmp, null, new Rect(244, 18, 282, 56), crisp);
+                canvas.drawBitmap(hBmp, null, new Rect(342, 138, 376, 172), crisp);
                 hBmp.recycle();
             }
         }
 
-        // State corner icons
+        // Corner status icons (freeze / sick / zzz / alert / poop)
         if (isFrozen) {
             Bitmap fBmp = loadAsset(ctx, "icons/freeze.png");
-            if (fBmp != null) {
-                canvas.drawBitmap(fBmp, null, new Rect(16, 16, 58, 58), crisp);
-                fBmp.recycle();
-            }
+            if (fBmp != null) { canvas.drawBitmap(fBmp, null, new Rect(108, 138, 146, 176), crisp); fBmp.recycle(); }
         } else if (isInjured) {
             Bitmap sBmp = loadAsset(ctx, "icons/sick.png");
-            if (sBmp != null) {
-                canvas.drawBitmap(sBmp, null, new Rect(16, 16, 58, 58), crisp);
-                sBmp.recycle();
-            }
+            if (sBmp != null) { canvas.drawBitmap(sBmp, null, new Rect(108, 138, 146, 176), crisp); sBmp.recycle(); }
         } else if (isSleeping) {
             Bitmap zBmp = loadAsset(ctx, "icons/zzz.png");
-            if (zBmp != null) {
-                canvas.drawBitmap(zBmp, null, new Rect(16, 16, 58, 58), crisp);
-                zBmp.recycle();
-            }
+            if (zBmp != null) { canvas.drawBitmap(zBmp, null, new Rect(108, 138, 146, 176), crisp); zBmp.recycle(); }
         }
 
-        // Alert badge (top right)
         String alertMsg = DigiviceStateStore.getAlertSummary(state);
         if (!isDead && !isFrozen && !alertMsg.isEmpty() && !isSleeping) {
             Bitmap aBmp = loadAsset(ctx, "icons/alert.png");
-            if (aBmp != null) {
-                canvas.drawBitmap(aBmp, null, new Rect(W - 58, 16, W - 16, 58), crisp);
-                aBmp.recycle();
-            }
+            if (aBmp != null) { canvas.drawBitmap(aBmp, null, new Rect(418, 138, 456, 176), crisp); aBmp.recycle(); }
         }
-
-        // Poop badge (bottom right)
         if (!isDead && poopCount > 0) {
             Bitmap pBmp = loadAsset(ctx, "icons/poop.png");
-            if (pBmp != null) {
-                canvas.drawBitmap(pBmp, null, new Rect(W - 58, H - 56, W - 16, H - 14), crisp);
-                pBmp.recycle();
+            if (pBmp != null) { canvas.drawBitmap(pBmp, null, new Rect(418, 240, 456, 278), crisp); pBmp.recycle(); }
+        }
+
+        // 4. Compact status / menu prompt pill directly along LCD bottom grass line
+        String fb = DigiviceStateStore.getActiveWidgetFeedback(ctx, nowMs);
+        String line;
+        if (!fb.isEmpty()) {
+            line = fb;
+        } else if (!alertMsg.isEmpty()) {
+            line = alertMsg;
+        } else if (isDead) {
+            line = "✝ 已壽終 · 輕觸重生";
+        } else {
+            int h = pet != null ? pet.optInt("hunger", 0) : 0;
+            int s = pet != null ? pet.optInt("strength", 0) : 0;
+            int dp = pet != null ? pet.optInt("dp", 0) : 0;
+            line = sp.nameZh + " · 飽" + h + " 筋" + s + (sp.maxDp > 0 ? " DP" + dp : "");
+        }
+
+        smooth.setColor(Color.argb(200, 5, 9, 20));
+        canvas.drawRoundRect(new RectF(108, 280, 456, 307), 8f, 8f, smooth);
+        Paint txtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        txtPaint.setColor(cursor >= 0 ? Color.rgb(253, 224, 71) : Color.rgb(241, 245, 249));
+        txtPaint.setTextSize(17.5f);
+        txtPaint.setTextAlign(Paint.Align.CENTER);
+        txtPaint.setFakeBoldText(true);
+        canvas.drawText(line, (LCD_L + LCD_R) / 2f, 299.5f, txtPaint);
+
+        canvas.restore();
+
+        // 5. Subtle tactile labels / pressed ring on the 3 physical rubber buttons (A, B, C)
+        String[] bNames = {"A", "B", "C"};
+        Paint btnLbl = new Paint(Paint.ANTI_ALIAS_FLAG);
+        btnLbl.setColor(Color.argb(115, 255, 245, 230));
+        btnLbl.setTextSize(20f);
+        btnLbl.setTextAlign(Paint.Align.CENTER);
+        btnLbl.setFakeBoldText(true);
+        Paint pressRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pressRing.setStyle(Paint.Style.STROKE);
+        pressRing.setStrokeWidth(5f);
+        pressRing.setColor(Color.argb(220, 253, 224, 71));
+
+        for (int i = 0; i < 3; i += 1) {
+            if (bNames[i].equals(pressed)) {
+                canvas.drawCircle(BTN_CX, BTN_CY[i], 38f, pressRing);
             }
+            canvas.drawText(bNames[i], BTN_CX, BTN_CY[i] + 7f, btnLbl);
         }
 
         return out;
     }
 
-    private static PendingIntent cmdPendingIntent(Context ctx, String cmd, int reqCode) {
+    private static PendingIntent btnPendingIntent(Context ctx, String cmd, int reqCode) {
         Intent intent = new Intent(ctx, DigiviceWidgetProvider.class);
         intent.setAction(ACTION_WIDGET_CMD);
         intent.putExtra(EXTRA_CMD, cmd);
@@ -227,51 +321,20 @@ public class DigiviceWidgetProvider extends AppWidgetProvider {
         DigiviceStateStore.lightTick(state, nowMs);
         DigiviceStateStore.saveRaw(ctx, state.toString());
 
-        JSONObject pet = state.optJSONObject("active");
-        String speciesId = pet != null ? pet.optString("speciesId", "egg_v1") : "egg_v1";
-        DigiviceStateStore.SpMeta sp = DigiviceStateStore.getMeta(speciesId);
-        int ver = pet != null ? pet.optInt("version", 1) : 1;
-        int hunger = pet != null ? pet.optInt("hunger", 0) : 0;
-        int strength = pet != null ? pet.optInt("strength", 0) : 0;
-        int dp = pet != null ? pet.optInt("dp", 0) : 0;
-        int mistakes = pet != null ? pet.optInt("careMistakes", 0) : 0;
-        boolean lightsOff = pet != null && pet.optBoolean("lightsOff", false);
-        boolean isDead = pet != null && pet.optBoolean("isDead", false);
-
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_digivice);
-        rv.setImageViewBitmap(R.id.widget_stage, renderStageBitmap(ctx, state, nowMs));
+        rv.setImageViewBitmap(R.id.widget_shell_img, renderBrickWidget(ctx, state, nowMs));
 
-        if (isDead) {
-            rv.setTextViewText(R.id.widget_title, "V" + ver + " ✝ 數位生命已壽終");
-        } else {
-            rv.setTextViewText(R.id.widget_title, "V" + ver + " " + sp.nameZh + " · " + DigiviceStateStore.stageLabel(sp.stage));
-        }
-
-        String statsLine = sp.maxDp > 0
-                ? ("飽 " + hunger + "/4 · 筋 " + strength + "/4 · DP " + dp + "/" + sp.maxDp + " · 誤" + mistakes)
-                : ("數碼蛋／幼年 · 飽 " + hunger + "/4 · 筋 " + strength + "/4");
-        rv.setTextViewText(R.id.widget_stats, statsLine);
-
-        String fb = DigiviceStateStore.getActiveWidgetFeedback(ctx, nowMs);
-        String alert = DigiviceStateStore.getAlertSummary(state);
-        String statusLine = !fb.isEmpty() ? fb : (!alert.isEmpty() ? alert : "輕觸怪獸開啟完整 App");
-        rv.setTextViewText(R.id.widget_status, statusLine);
-
-        rv.setTextViewText(R.id.btn_lights, lightsOff ? "☀️開" : "💡燈");
-
-        // Tap stage / info header to launch full Android App
+        // Tap LCD screen -> launch full Android App
         Intent launch = new Intent(ctx, MainActivity.class);
         launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent launchPi = PendingIntent.getActivity(
                 ctx, 100, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        rv.setOnClickPendingIntent(R.id.widget_top_row, launchPi);
+        rv.setOnClickPendingIntent(R.id.hit_lcd, launchPi);
 
-        // 5 instant control buttons directly on home screen
-        rv.setOnClickPendingIntent(R.id.btn_meat, cmdPendingIntent(ctx, "meat", 101));
-        rv.setOnClickPendingIntent(R.id.btn_protein, cmdPendingIntent(ctx, "protein", 102));
-        rv.setOnClickPendingIntent(R.id.btn_clean, cmdPendingIntent(ctx, "clean", 103));
-        rv.setOnClickPendingIntent(R.id.btn_heal, cmdPendingIntent(ctx, "heal", 104));
-        rv.setOnClickPendingIntent(R.id.btn_lights, cmdPendingIntent(ctx, "lights", 105));
+        // Authentic 3 physical rubber buttons: A (Cycle), B (Confirm), C (Cancel / Quick Pet)
+        rv.setOnClickPendingIntent(R.id.btn_a, btnPendingIntent(ctx, "BTN_A", 201));
+        rv.setOnClickPendingIntent(R.id.btn_b, btnPendingIntent(ctx, "BTN_B", 202));
+        rv.setOnClickPendingIntent(R.id.btn_c, btnPendingIntent(ctx, "BTN_C", 203));
 
         mgr.updateAppWidget(widgetId, rv);
     }

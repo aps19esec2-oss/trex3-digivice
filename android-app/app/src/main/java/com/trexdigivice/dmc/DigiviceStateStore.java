@@ -20,6 +20,31 @@ public final class DigiviceStateStore {
     public static final String KEY_LAST_MSG_UNTIL = "widget_last_msg_until";
     public static final String KEY_HAPPY_UNTIL = "widget_happy_until";
     public static final String KEY_LAST_ALERT_NOTIF = "last_alert_notif_key";
+    public static final String KEY_WIDGET_CURSOR = "widget_cursor";
+    public static final String KEY_LAST_BTN = "widget_last_btn";
+    public static final String KEY_LAST_BTN_UNTIL = "widget_last_btn_until";
+
+    public static final String[] WIDGET_ICON_FILES = {
+        "icons/icon_status.png",
+        "icons/meat.png",
+        "icons/protein.png",
+        "icons/icon_clean.png",
+        "icons/icon_heal.png",
+        "icons/icon_light.png",
+        "icons/freeze.png",
+        "icons/icon_battle.png",
+    };
+
+    public static final String[] WIDGET_ICON_LABELS = {
+        "狀態 · 按B開啟",
+        "肉塊 · 按B餵食",
+        "蛋白 · 按B餵食",
+        "沖水 · 按B沖洗",
+        "醫治 · 按B治療",
+        "燈光 · 按B切換",
+        "冷凍 · 按B切換",
+        "App · 按B進入",
+    };
 
     private static final String[] STAGE_NAMES = {"蛋", "幼I", "幼II", "成長", "成熟", "完全", "究極", "超究"};
     private static final long CALL_MS = 10L * 60L * 1000L;
@@ -339,7 +364,7 @@ public final class DigiviceStateStore {
             if (pet.optBoolean("isDead", false)) {
                 msg = "已壽終，請輕觸畫面重生";
             } else if (pet.optBoolean("isFrozen", false)) {
-                msg = "冷凍中，請打開 App 解凍";
+                msg = "冷凍中，按A選❄️或開App解凍";
             } else if ("meat".equals(action)) {
                 if (sp.stage == 0) {
                     msg = "孵化後先可餵食";
@@ -416,6 +441,10 @@ public final class DigiviceStateStore {
                         msg = "❤️ 繼續治療 (" + done + "/" + req + ")";
                     }
                 }
+            } else if ("freeze".equals(action)) {
+                boolean nextFreeze = !pet.optBoolean("isFrozen", false);
+                pet.put("isFrozen", nextFreeze);
+                msg = nextFreeze ? "❄️ 已放入冰箱冷凍" : "☀️ 已解除冰箱冷凍";
             } else if ("lights".equals(action)) {
                 boolean nextOff = !pet.optBoolean("lightsOff", false);
                 pet.put("lightsOff", nextOff);
@@ -435,5 +464,113 @@ public final class DigiviceStateStore {
             setWidgetFeedback(ctx, msg, happy);
         }
         return msg;
+    }
+
+    public static int getWidgetCursor(Context ctx) {
+        return prefs(ctx).getInt(KEY_WIDGET_CURSOR, -1);
+    }
+
+    public static String getPressedButton(Context ctx, long nowMs) {
+        SharedPreferences p = prefs(ctx);
+        if (nowMs <= p.getLong(KEY_LAST_BTN_UNTIL, 0L)) {
+            return p.getString(KEY_LAST_BTN, "");
+        }
+        return "";
+    }
+
+    /**
+     * Authentic 3-button physical Digivice control:
+     *   A (Top)    : Cycle menu icon (-1 -> 0..7 -> 0)
+     *   B (Middle) : Confirm selected icon (0/7 opens App, 1..6 runs action, -1 quick pet)
+     *   C (Bottom) : Cancel selection back to live screen (or quick pet/refresh if idle)
+     * Returns "OPEN_APP" when caller should launch MainActivity.
+     */
+    public static String handleWidgetButton(Context ctx, String btn) {
+        long nowMs = System.currentTimeMillis();
+        SharedPreferences p = prefs(ctx);
+        p.edit()
+                .putString(KEY_LAST_BTN, btn)
+                .putLong(KEY_LAST_BTN_UNTIL, nowMs + 700L)
+                .apply();
+
+        int cur = p.getInt(KEY_WIDGET_CURSOR, -1);
+        if ("A".equals(btn)) {
+            int next = (cur < 0 || cur >= 7) ? 0 : (cur + 1);
+            p.edit()
+                    .putInt(KEY_WIDGET_CURSOR, next)
+                    .putString(KEY_LAST_MSG, WIDGET_ICON_LABELS[next])
+                    .putLong(KEY_LAST_MSG_UNTIL, nowMs + 10000L)
+                    .apply();
+            return "REFRESH";
+        }
+
+        if ("C".equals(btn)) {
+            if (cur >= 0) {
+                p.edit()
+                        .putInt(KEY_WIDGET_CURSOR, -1)
+                        .putString(KEY_LAST_MSG, "")
+                        .putLong(KEY_LAST_MSG_UNTIL, 0L)
+                        .apply();
+            } else {
+                JSONObject st = loadOrCreate(ctx);
+                lightTick(st, nowMs);
+                saveRaw(ctx, st.toString());
+                JSONObject pet = st.optJSONObject("active");
+                if (pet != null && pet.optBoolean("isDead", false)) {
+                    setWidgetFeedback(ctx, "✝ 已壽終 · 輕觸畫面重生", false);
+                } else if (pet != null && pet.optBoolean("isFrozen", false)) {
+                    setWidgetFeedback(ctx, "❄️ 冷凍中 · 按A選❄️解凍", false);
+                } else if (pet != null && pet.optBoolean("isSleeping", false)) {
+                    setWidgetFeedback(ctx, "🌙 熟睡中，噓…", false);
+                } else {
+                    setWidgetFeedback(ctx, "💕 好開心！", true);
+                }
+            }
+            return "REFRESH";
+        }
+
+        if ("B".equals(btn)) {
+            if (cur == -1) {
+                JSONObject st = loadOrCreate(ctx);
+                lightTick(st, nowMs);
+                saveRaw(ctx, st.toString());
+                JSONObject pet = st.optJSONObject("active");
+                if (pet != null && pet.optBoolean("isDead", false)) {
+                    setWidgetFeedback(ctx, "✝ 已壽終 · 輕觸畫面重生", false);
+                } else if (pet != null && pet.optBoolean("isFrozen", false)) {
+                    setWidgetFeedback(ctx, "❄️ 冷凍中 · 按A選❄️解凍", false);
+                } else if (pet != null && pet.optBoolean("isSleeping", false)) {
+                    setWidgetFeedback(ctx, "🌙 瞓緊覺 · 按A選燈光", false);
+                } else {
+                    setWidgetFeedback(ctx, "💕 摸摸頭 · 按A揀選功能", true);
+                }
+                return "REFRESH";
+            }
+            if (cur == 0 || cur == 7) {
+                p.edit().putInt(KEY_WIDGET_CURSOR, -1).apply();
+                return "OPEN_APP";
+            }
+            String[] cmds = {"", "meat", "protein", "clean", "heal", "lights", "freeze", ""};
+            String cmd = cmds[cur];
+            if (!cmd.isEmpty()) {
+                // Allow toggling freeze off even while frozen!
+                if ("freeze".equals(cmd)) {
+                    try {
+                        JSONObject st = loadOrCreate(ctx);
+                        JSONObject pet = st.getJSONObject("active");
+                        if (!pet.optBoolean("isDead", false)) {
+                            boolean nf = !pet.optBoolean("isFrozen", false);
+                            pet.put("isFrozen", nf);
+                            saveRaw(ctx, st.toString());
+                            setWidgetFeedback(ctx, nf ? "❄️ 已放入冰箱冷凍" : "☀️ 已解除冰箱冷凍", false);
+                            return "REFRESH";
+                        }
+                    } catch (Exception ignored) {}
+                }
+                execWidgetAction(ctx, cmd);
+            }
+            return "REFRESH";
+        }
+        return "REFRESH";
     }
 }
